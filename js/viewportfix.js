@@ -12,7 +12,7 @@ export function fixViewport(reason = '') {
   if (!standalone()) return false;
   const app = document.getElementById('app');
   if (!app) return false;
-  const target = Math.max(maxH, window.outerHeight || 0);
+  const target = maxH; // nur echte, schon gesehene Höhe (outerHeight ist bei iOS unzuverlässig)
   if (window.innerHeight >= target - 4) return false;
   const view = document.getElementById('view');
   const ov = document.getElementById('overlay');
