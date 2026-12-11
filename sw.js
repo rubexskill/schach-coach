@@ -1,5 +1,5 @@
 // Service Worker: legt die App offline ab (die chess.com-Abfragen laufen nie über den Cache).
-const VERSION = 'v10-test';
+const VERSION = 'v11-update';
 const CACHE = 'schach-coach-' + VERSION;
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -11,7 +11,7 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('schach-coach-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

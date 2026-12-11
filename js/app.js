@@ -153,7 +153,17 @@ async function boot() {
   updateBadge();
   try { navigator.storage?.persist?.(); } catch {}
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+    // Neue Version: sw.js nie aus dem Browser-Cache, beim Öffnen nach Updates suchen, danach einmal neu laden
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch((e) => console.warn('SW', e));
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded || $('#overlay').firstChild) return;
+      reloaded = true; location.reload();
+    });
   }
   await migrateAnalyses().catch((e) => console.warn('Neuberechnung', e));
   syncAndAnalyze();
