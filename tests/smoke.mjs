@@ -1,0 +1,10 @@
+import { launch, shot, BASE } from './e2e-lib.mjs';
+const { browser, page, logs } = await launch();
+await page.goto(BASE);
+await page.waitForTimeout(2500);
+await shot(page, 's1-start');
+console.log('Status:', await page.locator('#status').innerText().catch(() => '-'));
+await page.waitForFunction(() => document.querySelectorAll('.game .acc').length >= 2, null, { timeout: 120000 });
+await shot(page, 's2-after');
+console.log(logs.join('\n') || 'keine Konsolenfehler');
+await browser.close();

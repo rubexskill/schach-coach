@@ -1,0 +1,27 @@
+import { launch, shot, BASE } from './e2e-lib.mjs';
+const { browser, page, logs } = await launch();
+await page.goto(BASE);
+const t0 = Date.now();
+await page.waitForFunction(() => document.querySelectorAll('.game .acc').length >= 11, null, { timeout: 240000 });
+console.log('Analyse aller Partien im Browser:', ((Date.now() - t0) / 1000).toFixed(0), 's');
+await page.waitForTimeout(500);
+await page.locator('.game').nth(1).click();
+await page.waitForSelector('.board');
+await page.waitForTimeout(500);
+await shot(page, 'g1-start');
+// zum Patzer springen: ersten Zug mit Fehler/Patzer finden
+const idx = await page.evaluate(() => [...document.querySelectorAll('.movelist button')].findIndex((b) => /cls-(mistake|blunder)/.test(b.innerHTML)));
+console.log('erster Fehler bei Halbzug', idx + 1);
+await page.locator('.movelist button').nth(idx).click();
+await page.waitForTimeout(900);
+await page.locator('#overlay .page').evaluate((e) => e.scrollTo(0, 0));
+await page.waitForTimeout(300);
+await shot(page, 'g2-mistake');
+await page.locator('#overlay .page').evaluate((e) => e.scrollTo(0, 600));
+await page.waitForTimeout(300);
+await shot(page, 'g3-scrolled');
+await page.locator('#overlay .page').evaluate((e) => e.scrollTo(0, 99999));
+await page.waitForTimeout(300);
+await shot(page, 'g4-bottom');
+console.log(logs.filter((l) => !l.includes('Service Worker')).join('\n') || 'keine Konsolenfehler');
+await browser.close();

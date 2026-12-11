@@ -1,1 +1,86 @@
-# schach-coach
+# Schach-Coach
+
+Eine Web-App (PWA) für das iPhone: Sie holt automatisch deine Partien von chess.com (Benutzer **Rmhz70**), analysiert sie mit Stockfish direkt auf dem Handy und macht aus deinen Fehlern Rätsel. Alle Daten bleiben lokal auf dem Gerät. Es gibt keinen Server, kein Konto und keine Kosten.
+
+## Auf das iPhone holen
+
+1. **GitHub Pages einschalten** (einmalig, am Computer oder im Handy-Browser): Repo `schach-coach` → *Settings* → *Pages* → *Build and deployment* → Source: **Deploy from a branch** → Branch **main**, Ordner **/ (root)** → *Save*. Nach ein bis zwei Minuten steht dort die Adresse, etwa `https://<dein-github-name>.github.io/schach-coach/`.
+2. Diese Adresse in **Safari** auf dem iPhone öffnen (nicht in einem anderen Browser).
+3. Unten auf **Teilen** tippen (Quadrat mit Pfeil) → **Zum Home-Bildschirm** → *Hinzufügen*.
+4. Die App über das neue Symbol starten. Beim ersten Start lädt sie deine Partien und beginnt mit der Analyse. Die Engine (1,7 MB) wird dabei fürs Offline-Benutzen gespeichert.
+
+Tipps: Die Analyse läuft nur, solange die App offen und der Bildschirm an ist (iOS pausiert Apps im Hintergrund). Lass das Handy beim ersten Mal ein paar Minuten laden und offen. Danach geht es pro neuer Partie sehr schnell.
+
+## Was die App kann (Version 1)
+
+- **Partien holen:** beim Öffnen werden alle neuen Partien über die öffentliche chess.com-API geladen, getrennt nach **Bullet (1 Min)**, **Blitz 3** und **Blitz 5**. Andere Spielarten werden ignoriert.
+- **Analyse im Hintergrund** mit Stockfish 19 (WebAssembly), mit Fortschrittsanzeige oben. Beim allerersten Start werden die neuesten 30 Partien automatisch analysiert. Ältere kannst du per Knopf nachholen. Alle späteren neuen Partien werden automatisch analysiert.
+- **Zugbewertung** wie in einer Partie-Auswertung:
+
+  | Symbol | Name | Bedeutet (Verlust an Gewinnchance) |
+  |---|---|---|
+  | `!!` | Brillant | bester Zug, der Material opfert und trotzdem gut steht |
+  | ★ | Bester Zug | der Zug der Engine (oder bis 1 % schlechter) |
+  | ✓ | Gut | bis 5 % |
+  | `?!` | Ungenauigkeit | bis 10 % |
+  | `?` | Fehler | bis 20 % |
+  | `??` | Patzer | mehr als 20 % |
+
+  Die „Gewinnchance“ wird aus der Stockfish-Bewertung berechnet (je größer der Vorteil, desto näher an 100 %). **Genauigkeit** pro Partie = Durchschnitt über alle eigenen Züge (Formel wie bei Lichess).
+- **Partie ansehen:** Brett mit Vor/Zurück (Knöpfe, Pfeiltasten, Wischen), Bewertungsbalken, Bewertungsverlauf (antippen zum Springen), bester Zug als Pfeil, beste Variante zum Abspielen, Zugliste mit Symbolen.
+- **Rätsel aus deinen Fehlern:** Aus jedem Fehler oder Patzer, der die Stellung deutlich verschlechtert hat (und bei dem die Partie vorher nicht schon verloren war), wird ein Rätsel:
+  - **Angriff:** Du hattest eine starke Chance (Material gewinnen, Matt). Finde den besten Zug.
+  - **Verteidigung:** Der Gegner hat etwas gedroht. Das wird mit einem „Gegner am Zug“-Test erkannt. Erkenne die Drohung und wehre sie ab. Ein Hinweis zeigt die Drohung.
+  - Gleichwertige Züge zählen auch als richtig (Stockfish prüft die drei besten Züge).
+  - **Wiederholung:** Falsch gelöste Rätsel kommen nach 10 Minuten wieder. Wer ein Rätsel dreimal in Folge sauber löst (ohne Hinweis, beim ersten Versuch, nach 1 Tag und 3 Tagen), hat es „sicher gelöst“.
+- **Fortschritt:** Elo-Verlauf je Spielart, Häufigkeit der Zugarten (Brillant … Patzer), Fehler nach Spielphase, „Chance verpasst“ gegen „Drohung übersehen“.
+- **„Stellung an Claude schicken“:** kopiert Stellung (FEN), Züge und die Stockfish-Bewertung als Text. Den fügst du in einen Claude-Chat ein und stellst deine Frage. In der App ist keine KI eingebaut, deshalb entstehen keine Kosten.
+
+## Datenschutz
+
+Alles liegt in der lokalen Datenbank (IndexedDB) deines Geräts. Die App ruft nur die öffentlichen Partien von `api.chess.com` ab. Nichts wird hochgeladen. Unter *Mehr* kannst du alles löschen.
+
+## Geplant (noch nicht gebaut)
+
+- **Eröffnungstraining** für London-System (als Weiß) und Caro-Kann (als Schwarz), auch gegen die Eröffnungen, die deine Gegner auf deinem Niveau am häufigsten spielen (erst ab genug Partien), mit Vorschlägen.
+- **Gegen einen Bot spielen** mit einstellbarer Stärke, auch Endspiele und Stellungen aus deinen eigenen Partien.
+- **Offline-Taktik** mit Rätseln aus der freien Lichess-Rätseldatenbank.
+- **KI-Coach**, der Stellungen in normalen Worten erklärt.
+
+## Für Entwickler
+
+Reines HTML/CSS/JavaScript (ES-Module), **kein Build-Schritt**. Zum Ausprobieren genügt ein statischer Server, z. B. `npx http-server -c-1 .` (Service Worker und Zwischenablage brauchen `localhost` oder HTTPS).
+
+```
+index.html, manifest.webmanifest, sw.js   App-Hülle, Offline-Cache
+css/app.css                               Design
+js/app.js                                 Start, Tabs, Statusleiste
+js/chesscom.js                            chess.com-API, Partien normalisieren
+js/analysis.js                            Gewinnchance, Zugbewertung, Rätsel (ohne Browser testbar)
+js/engine.js, js/queue.js                 Stockfish im Worker, Hintergrund-Warteschlange
+js/board.js                               Brett mit Animationen
+js/views/*                                Partien, Partie, Rätsel, Fortschritt, Einstellungen
+js/share.js                               „An Claude schicken“
+vendor/                                   Stockfish.js 19 (lite, single-thread), chess.js, Figuren
+tests/                                    Tests (siehe unten)
+```
+
+Tests (Node 20+, Playwright für die Browser-Tests):
+
+```bash
+node tests/unit.mjs                 # Logik der Zugbewertung
+node tests/analyze-game.mjs <datei.json> 0 12   # echte Partie mit echter Engine
+node tests/e2e.mjs                  # alles im Browser (iPhone-Größe), tippt alle Knöpfe an
+node tests/offline.mjs              # Offline-Start per Service Worker
+```
+
+Die Browser-Tests brauchen einen laufenden Server auf Port 8123 und eine Testdatei mit chess.com-Partien (`SCRATCH`/`fixture.json`, siehe `tests/e2e-lib.mjs`).
+
+Nach Änderungen an Dateien der App in `sw.js` die Zahl `VERSION` erhöhen, damit sich der Offline-Cache auf den Geräten erneuert.
+
+## Lizenzen und Quellen
+
+- **Stockfish.js 19** (Nathan Rugg, auf Basis von Stockfish): GPL-3.0, siehe `vendor/LICENSE-stockfish-GPL3.txt`. Weil die App die Engine enthält, steht auch dieses Projekt unter der **GPL-3.0** (Datei `LICENSE`). Der Quelltext ist dieses Repository.
+- **chess.js** (Jeff Hlywa): BSD-2-Clause, siehe `vendor/LICENSE-chessjs-BSD2.txt`.
+- **Figuren „cburnett“** von Colin M. Burnett (über Lichess): GPL-2.0+.
+- Partiedaten: öffentliche API von chess.com. Die App ist ein eigenständiges Projekt und hat keine Verbindung zu chess.com. Es werden keine Logos oder Marken übernommen.

@@ -1,0 +1,226 @@
+// Analyse-Logik: unabhängig vom Browser (läuft auch in Node zum Testen).
+// Eine "Engine" ist ein Objekt mit analyze(fen, {depth, multipv}) -> Promise<[{cp, mate, pv:[uci…]}]>
+// (Werte aus Sicht des Spielers, der am Zug ist – so wie Stockfish sie liefert.)
+import { Chess } from '../vendor/chess.js';
+
+export const CLASSES = ['brilliant', 'best', 'good', 'inaccuracy', 'mistake', 'blunder'];
+export const CLASS_LABEL = {
+  brilliant: 'Brillant', best: 'Bester Zug', good: 'Gut',
+  inaccuracy: 'Ungenauigkeit', mistake: 'Fehler', blunder: 'Patzer',
+};
+export const CLASS_SYMBOL = { brilliant: '!!', best: '★', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??' };
+
+/** Gewinnchance in Prozent (0–100) aus Centipawns, Sicht des Spielers mit dem Wert */
+export const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+
+const MATE = 10000;
+const fen4 = (fen) => fen.split(' ').slice(0, 4).join(' ');
+const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+
+export function material(fen) {
+  let w = 0, b = 0;
+  for (const c of fen.split(' ')[0]) {
+    const v = VAL[c.toLowerCase()];
+    if (!v) continue;
+    if (c === c.toLowerCase()) b += v; else w += v;
+  }
+  return { w, b };
+}
+const pieceCount = (fen) => [...fen.split(' ')[0]].filter((c) => /[nbrqNBRQ]/.test(c)).length;
+
+/** Engine-Zeile (Sicht Anziehender) -> Weiß-Sicht {s, m, b, pv} */
+export function toWhite(line, turn) {
+  const sign = turn === 'w' ? 1 : -1;
+  const s = line.mate != null ? Math.sign(line.mate) * (MATE - Math.abs(line.mate)) : line.cp;
+  return { s: s * sign, m: line.mate != null ? line.mate * sign : null, b: line.pv?.[0] || null, pv: (line.pv || []).slice(0, 8) };
+}
+const whiteWin = (ev) => winPct(ev.s); // Gewinnchance für Weiß
+
+/** Ersetzt den Anzug (für "Gegner am Zug"-Test) */
+export function swapTurn(fen) {
+  const p = fen.split(' ');
+  p[1] = p[1] === 'w' ? 'b' : 'w';
+  p[3] = '-';
+  return p.join(' ');
+}
+
+function playLine(fen, ucis, maxPlies) {
+  const c = new Chess(fen);
+  let n = 0;
+  for (const u of ucis.slice(0, maxPlies)) {
+    try { c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); n++; } catch { break; }
+  }
+  return { fen: c.fen(), plies: n };
+}
+
+export function lineToSan(fen, ucis, maxPlies = 8) {
+  const c = new Chess(fen);
+  const out = [];
+  for (const u of ucis.slice(0, maxPlies)) {
+    try { out.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san); } catch { break; }
+  }
+  return out;
+}
+
+/** Stellungen bewerten (Position i = nach i Halbzügen). */
+export async function evaluatePositions(parsed, engine, { depth = 12, cache, onProgress, shouldStop } = {}) {
+  const { fens } = parsed;
+  const evals = [];
+  for (let i = 0; i < fens.length; i++) {
+    if (shouldStop?.()) throw new Error('abgebrochen');
+    const fen = fens[i];
+    const turn = fen.split(' ')[1];
+    let ev;
+    if (i === fens.length - 1 && parsed.final) {
+      const f = parsed.final;
+      if (f.isCheckmate()) ev = { s: turn === 'w' ? -MATE : MATE, m: 0, b: null, pv: [] };
+      else if (f.isDraw() || f.isStalemate()) ev = { s: 0, m: null, b: null, pv: [] };
+    }
+    if (!ev) {
+      const key = `${fen4(fen)}|${depth}`;
+      let line = cache ? await cache.get(key) : undefined;
+      if (!line) {
+        const res = await engine.analyze(fen, { depth, multipv: 1 });
+        line = res[0];
+        if (cache && line) await cache.put(key, line);
+      }
+      ev = toWhite(line, turn);
+    }
+    evals.push(ev);
+    onProgress?.(i + 1, fens.length);
+  }
+  return evals;
+}
+
+/** Zugbewertungen, Genauigkeit usw. aus den Stellungsbewertungen */
+export function summarize(parsed, evals) {
+  const { fens, moves } = parsed;
+  const out = [];
+  const counts = { w: Object.fromEntries(CLASSES.map((c) => [c, 0])), b: Object.fromEntries(CLASSES.map((c) => [c, 0])) };
+  const accSum = { w: 0, b: 0 }; const accN = { w: 0, b: 0 };
+  moves.forEach((mv, i) => {
+    const color = mv.color; // 'w' | 'b'
+    const before = evals[i]; const after = evals[i + 1];
+    const wb = whiteWin(before); const wa = whiteWin(after);
+    const moverBefore = color === 'w' ? wb : 100 - wb;
+    const moverAfter = color === 'w' ? wa : 100 - wa;
+    const isBest = before.b && mv.uci === before.b;
+    let loss = isBest ? 0 : Math.max(0, moverBefore - moverAfter);
+    let cls;
+    if (isBest || loss <= 1) cls = 'best';
+    else if (loss <= 5) cls = 'good';
+    else if (loss <= 10) cls = 'inaccuracy';
+    else if (loss <= 20) cls = 'mistake';
+    else cls = 'blunder';
+    if (cls === 'best' && isBrilliant(parsed, i, evals, moverBefore, moverAfter)) cls = 'brilliant';
+    const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+    const pc = pieceCount(fens[i + 1]);
+    const ph = i < 20 && pc >= 12 ? 0 : pc <= 6 ? 2 : 1; // 0 Eröffnung, 1 Mittelspiel, 2 Endspiel
+    out.push({ cls, loss: +loss.toFixed(1), acc: +acc.toFixed(1), ph });
+    counts[color][cls]++;
+    accSum[color] += acc; accN[color]++;
+  });
+  return {
+    moves: out,
+    counts,
+    acc: { w: accN.w ? +(accSum.w / accN.w).toFixed(1) : null, b: accN.b ? +(accSum.b / accN.b).toFixed(1) : null },
+  };
+}
+
+/**
+ * Brillant: bester (oder fast bester) Zug, der Material opfert, aber nicht verliert.
+ * Opfer = nach Gegenantwort (und unserer Antwort) bleiben wir mindestens 2 Punkte im Minus
+ * (ein reiner Tausch zählt nicht), die Stellung ist aber noch gut und war nicht schon gewonnen.
+ */
+function isBrilliant(parsed, i, evals, moverBefore, moverAfter) {
+  if (moverBefore > 88 || moverAfter < 48) return false;
+  const { fens, moves } = parsed;
+  const color = moves[i].color;
+  const pv = evals[i + 1].pv || [];
+  const mine = (m) => (color === 'w' ? m.w - m.b : m.b - m.w);
+  const start = mine(material(fens[i]));
+  const deficitAt = (plies) => {
+    if (pv.length < plies) return null;
+    const r = playLine(fens[i + 1], pv, plies);
+    return r.plies === plies ? start - mine(material(r.fen)) : null;
+  };
+  const d2 = deficitAt(2);
+  if (d2 == null || d2 < 2) return false;
+  const d4 = deficitAt(4);
+  return d4 == null || d4 >= 2; // holen wir es gleich zurück, war es nur ein Tausch
+}
+
+/** Komplette Analyse einer Partie */
+export async function analyzeGame(parsed, engine, opts = {}) {
+  const evals = await evaluatePositions(parsed, engine, opts);
+  const sum = summarize(parsed, evals);
+  return { v: 1, depth: opts.depth || 12, evals, ...sum };
+}
+
+/**
+ * Rätsel aus meinen Fehlern. Für jeden Fehler/Patzer von mir:
+ *  - Die drei besten Züge der Stellung vor dem Fehler (gleichwertige Züge zählen als richtig)
+ *  - "Gegner am Zug"-Test: droht der Gegner etwas? -> Verteidigung, sonst Angriff
+ */
+export async function buildPuzzles(game, parsed, analysis, engine, { depth = 12, max = 6 } = {}) {
+  const { fens, moves } = parsed;
+  const cands = [];
+  analysis.moves.forEach((m, i) => {
+    if (moves[i].color !== game.color) return;
+    if (m.cls !== 'mistake' && m.cls !== 'blunder') return;
+    const wb = winPct(analysis.evals[i].s);
+    const mine = game.color === 'w' ? wb : 100 - wb;
+    if (mine < 20) return; // war vorher schon verloren – nichts zu finden
+    cands.push({ i, loss: m.loss });
+  });
+  cands.sort((a, b) => b.loss - a.loss);
+  const puzzles = [];
+  for (const { i, loss } of cands.slice(0, max)) {
+    const fen = fens[i];
+    const lines = await engine.analyze(fen, { depth, multipv: 3 });
+    if (!lines.length || !lines[0].pv?.length) continue;
+    const val = (l) => winPct(l.mate != null ? Math.sign(l.mate) * (MATE - Math.abs(l.mate)) : l.cp);
+    const bestW = val(lines[0]);
+    const accepted = lines.filter((l) => l.pv?.length && val(l) >= bestW - 4).map((l) => l.pv[0]);
+    if (accepted.includes(moves[i].uci)) continue; // eigener Zug war okay
+    const best = lines[0];
+    const chess = new Chess(fen);
+    let type = 'attack'; let threat = null;
+    if (chess.inCheck()) {
+      type = 'defense';
+    } else {
+      const nf = swapTurn(fen);
+      try {
+        const nl = (await engine.analyze(nf, { depth, multipv: 1 }))[0];
+        const oppW = val(nl); // aus Sicht des Gegners (er ist am Zug)
+        const meAfter = 100 - oppW;
+        const bestMates = best.mate != null && best.mate > 0;
+        // gewinnt der beste Zug Material? (mein Zug, Antwort, mein Zug nachspielen)
+        const r = playLine(fen, best.pv, 3);
+        const m0 = material(fen); const m1 = material(r.fen);
+        const gain = (side) => (side === 'w' ? (m1.w - m1.b) - (m0.w - m0.b) : (m1.b - m1.w) - (m0.b - m0.w));
+        const winsMaterial = r.plies >= 1 && gain(game.color) >= 2;
+        if (bestW - meAfter >= 12 && !bestMates && !winsMaterial) {
+          type = 'defense';
+          const t = nl.pv?.[0];
+          if (t) {
+            const tc = new Chess(nf);
+            try { threat = { uci: t, san: tc.move({ from: t.slice(0, 2), to: t.slice(2, 4), promotion: t[4] }).san, mate: nl.mate != null && nl.mate > 0 ? nl.mate : null }; } catch {}
+          }
+        }
+      } catch {}
+    }
+    puzzles.push({
+      id: `${game.id}:${i}`,
+      gameId: game.id, ply: i, fen,
+      side: game.color, type, threat,
+      best: best.pv[0], accepted,
+      line: lineToSan(fen, best.pv, 6),
+      mateIn: best.mate != null && best.mate > 0 ? best.mate : null,
+      myMove: moves[i].san, myCls: analysis.moves[i].cls, loss,
+      date: game.end, opp: game.opp,
+      box: 0, due: 0, streak: 0, attempts: 0, solved: 0, last: null,
+    });
+  }
+  return puzzles;
+}
