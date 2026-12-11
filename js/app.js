@@ -3,7 +3,7 @@ import { $, h, bus, clear } from './util.js';
 import { ICON } from './icons.js';
 import { db, getSettings, getMeta } from './db.js';
 import { syncGames } from './chesscom.js';
-import { runQueue } from './queue.js';
+import { runQueue, loadProgress, migrateAnalyses, pauseAnalysis, resumeAnalysis } from './queue.js';
 import { renderGames } from './views/games.js';
 import { renderPuzzles } from './views/puzzles.js';
 import { renderTrophies, unseenTrophyCount } from './views/trophies.js';
@@ -71,13 +71,17 @@ function setupStatus() {
       parts.push(h('div', { class: 'row' }, h('span', {}, h('span', { class: 'spin' }), 'Lade Partien von chess.com …'), h('span', {}, sync.label ? `Monat ${sync.label}` : '')));
       parts.push(h('div', { class: 'bar' }, h('i', { style: { width: sync.n ? `${((sync.i - 1) / sync.n) * 100}%` : '5%' } })));
     }
-    if (prog?.running) {
-      const frac = prog.posTotal ? prog.pos / prog.posTotal : 0;
-      const total = prog.gameTotal || 1;
-      parts.push(h('div', { class: 'row' },
-        h('span', {}, h('span', { class: 'spin' }), 'Analysiere ', h('b', {}, `Partie ${prog.gameIndex} von ${prog.gameTotal}`)),
-        h('span', {}, prog.posTotal ? `Zug ${prog.pos}/${prog.posTotal}` : '')));
-      parts.push(h('div', { class: 'bar' }, h('i', { style: { width: `${(((prog.gameIndex - 1) + frac) / total) * 100}%` } })));
+    const showAnalysis = prog && (prog.running || (prog.paused && prog.queued > 0) || prog.error);
+    if (showAnalysis) {
+      const frac = prog.running && prog.posTotal ? prog.pos / prog.posTotal : 0;
+      const pct = prog.total ? ((prog.done + frac) / prog.total) * 100 : 0;
+      const title = prog.paused ? h('span', {}, 'Analyse pausiert') : h('span', {}, h('span', { class: 'spin' }), 'Analysiere …');
+      const btn = prog.paused
+        ? h('button', { class: 'st-btn', id: 'btn-resume', onclick: () => resumeAnalysis() }, 'Fortsetzen')
+        : h('button', { class: 'st-btn', id: 'btn-pause', onclick: () => pauseAnalysis() }, 'Pause');
+      parts.push(h('div', { class: 'row' }, h('div', { class: 'st-text' }, title, h('b', { id: 'st-count' }, `${prog.done} von ${prog.total} analysiert`), prog.running && prog.posTotal ? h('span', { class: 'st-sub' }, `Aktuelle Partie: Zug ${prog.pos}/${prog.posTotal}`) : null), btn));
+      parts.push(h('div', { class: 'bar' }, h('i', { style: { width: `${pct}%` } })));
+      if (prog.error) parts.push(h('div', { class: 'st-err' }, prog.error));
     }
     clear(el);
     parts.forEach((p) => el.append(p));
@@ -86,6 +90,7 @@ function setupStatus() {
   };
   bus.on('sync', (s) => { sync = s; draw(); });
   bus.on('progress', (p) => { prog = p; draw(); if (!p.running) updateBadge(); });
+  loadProgress();
   bus.on('puzzles-changed', updateBadge);
   bus.on('trophies-seen', updateBadge);
   bus.on('games-changed', updateBadge);
@@ -107,7 +112,19 @@ export async function syncAndAnalyze({ manual = false } = {}) {
 }
 window.__syncAndAnalyze = syncAndAnalyze;
 
+// iOS-Sonderfall: In der Home-Bildschirm-App kann der Seitenbereich kürzer gemessen werden als der Bildschirm
+// (dann bliebe unter der Tab-Leiste ein leerer Streifen). Nur in diesem Fall wird die Höhe angepasst.
+function fitStandalone() {
+  const app = $('#app');
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const gap = screen.height - innerHeight;
+  if (standalone && innerHeight > innerWidth && gap > 1 && gap <= 120) { app.style.height = screen.height + 'px'; app.style.bottom = 'auto'; }
+  else { app.style.height = ''; app.style.bottom = ''; }
+}
+
 async function boot() {
+  fitStandalone();
+  addEventListener('resize', fitStandalone); addEventListener('orientationchange', () => setTimeout(fitStandalone, 200));
   buildTabs();
   setupStatus();
   bus.on('games-changed', () => { if (current === 'games' && !$('#overlay').firstChild) rerender(); });
@@ -119,12 +136,12 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
   }
+  await migrateAnalyses().catch((e) => console.warn('Neuberechnung', e));
   syncAndAnalyze();
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible') return;
     const last = await getMeta('lastSync', 0);
     if (Date.now() - last > 10 * 60 * 1000) syncAndAnalyze();
-    else runQueue();
   });
 }
 boot();

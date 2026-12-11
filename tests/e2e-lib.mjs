@@ -25,3 +25,27 @@ export async function launch({ fixture = `${SCRATCH}/fixture.json`, offline = fa
   return { browser, context, page, logs, hits };
 }
 export const shot = (page, name) => page.screenshot({ path: `${SCRATCH}/${name}.png` });
+
+/** Lesen/Schreiben der App-Datenbank aus dem Test heraus */
+export const dbAll = (page, store) => page.evaluate((s) => new Promise((res, rej) => { const r = indexedDB.open('schach-coach'); r.onsuccess = () => { const q = r.result.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); q.onerror = rej; }; r.onerror = rej; }), store);
+export const dbRun = (page, fn) => page.evaluate(async (src) => new Promise((res, rej) => { const r = indexedDB.open('schach-coach'); r.onsuccess = () => { const db = r.result; const t = db.transaction(['games', 'meta', 'cache', 'analyses', 'puzzles'], 'readwrite'); eval(src)(t); t.oncomplete = res; t.onerror = rej; }; }), `(${fn.toString()})`);
+
+/** Zählt Engine-Aufrufe und Worker-Starts (Test-Instrumentierung, wird vor der App geladen) */
+export const INSTRUMENT = () => {
+  window.__go = []; window.__workers = 0;
+  const W = window.Worker;
+  window.Worker = class extends W {
+    constructor(...a) {
+      super(...a); window.__workers++;
+      const pm = this.postMessage.bind(this); let mpv = 1; let fen = null;
+      this.postMessage = (m) => {
+        if (typeof m === 'string') {
+          const mm = m.match(/MultiPV value (\d+)/); if (mm) mpv = +mm[1];
+          const f = m.match(/^position fen (.*)$/); if (f) fen = f[1];
+          if (m.startsWith('go ')) window.__go.push({ fen, mpv });
+        }
+        return pm(m);
+      };
+    }
+  };
+};

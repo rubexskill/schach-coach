@@ -2,7 +2,7 @@
 import { h, clear, toast, fmtDay } from '../util.js';
 import { db, getSettings, saveSettings, getMeta } from '../db.js';
 import { loadOlder } from '../chesscom.js';
-import { enqueue, stopAnalysis, progress } from '../queue.js';
+import { enqueue, pauseAnalysis, resumeAnalysis, progress } from '../queue.js';
 
 export async function renderSettings(root) {
   const s = await getSettings();
@@ -33,7 +33,7 @@ export async function renderSettings(root) {
     selectEl('sel-depth', [[10, 'Schnell (Tiefe 10) – schont den Akku'], [12, 'Normal (Tiefe 12) – empfohlen'], [15, 'Gründlich (Tiefe 15) – langsamer']], s.depth, async (v) => { await saveSettings({ depth: +v }); toast('Gilt für neue Analysen.'); }),
     h('label', { class: 'f', for: 'sel-letters' }, 'Figurenbuchstaben'),
     selectEl('sel-letters', [['de', 'Deutsch (S, L, T, D, K)'], ['en', 'Englisch (N, B, R, Q, K)']], s.german ? 'de' : 'en', async (v) => { await saveSettings({ german: v === 'de' }); toast('Gespeichert.'); }),
-    progress.running ? h('button', { class: 'btn block', style: { marginTop: '12px' }, id: 'btn-stop', onclick: () => { stopAnalysis(); toast('Analyse wird gestoppt …'); } }, 'Analyse stoppen') : null));
+    (progress.running || progress.paused) && progress.queued > 0 ? h('button', { class: 'btn block', style: { marginTop: '12px' }, id: 'btn-stop', onclick: async () => { if (progress.paused) { await resumeAnalysis(); toast('Analyse läuft weiter.'); } else { await pauseAnalysis(); toast('Analyse pausiert.'); } renderSettings(root); } }, progress.paused ? 'Analyse fortsetzen' : 'Analyse pausieren') : null));
 
   root.append(h('div', { class: 'card' }, h('h3', {}, 'Partien'),
     h('p', { style: { margin: '0 0 10px', fontSize: '14px' } }, `${games.length} gespeichert · ${count('done')} analysiert · ${count('queued')} warten · ${count('skipped')} nicht analysiert · ${puzzles.length} Rätsel`),
@@ -51,7 +51,13 @@ export async function renderSettings(root) {
     h('p', { class: 'muted', style: { margin: '0 0 10px', fontSize: '14px' } }, 'Alles liegt nur auf diesem Gerät (im Speicher der App). Nichts wird an einen Server geschickt – außer dass die App deine öffentlichen Partien bei chess.com abfragt.'),
     h('button', { class: 'btn danger block', id: 'btn-wipe', onclick: async () => { if (confirm('Wirklich alle gespeicherten Partien, Analysen und Rätsel löschen?')) { await db.clearAll(); toast('Alles gelöscht.'); window.__syncAndAnalyze(); renderSettings(root); } } }, 'Alle Daten löschen')));
 
+  const probe = h('div', { style: { position: 'fixed', left: 0, top: 0, visibility: 'hidden', paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' } });
+  document.body.append(probe);
+  const cs = getComputedStyle(probe);
+  const info = `Anzeige: ${innerWidth}×${innerHeight} (Bildschirm ${screen.width}×${screen.height}), Safe-Area oben ${cs.paddingTop}, unten ${cs.paddingBottom}, ${navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'Home-Bildschirm-App' : 'im Browser'}`;
+  probe.remove();
   root.append(h('div', { class: 'card' }, h('h3', {}, 'Über die App'),
+    h('p', { class: 'muted', id: 'display-info', style: { margin: '0 0 8px', fontSize: '12px', userSelect: 'text', webkitUserSelect: 'text' } }, info),
     h('p', { style: { margin: 0, fontSize: '14px' } }, 'Schach-Coach, Version 1. Analyse mit Stockfish 19 (WebAssembly, GPL-3.0), Regeln mit chess.js (BSD), Figuren von Colin M. Burnett (GPL-2.0+). Details in der README.')));
 }
 

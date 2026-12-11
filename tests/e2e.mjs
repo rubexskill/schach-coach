@@ -18,6 +18,7 @@ await page.waitForSelector('.game', { timeout: 15000 });
 ok(hits.archives >= 1 && hits.month >= 1, 'chess.com-API wurde abgefragt');
 await page.waitForFunction(() => document.querySelectorAll('.game .acc').length >= 11, null, { timeout: 240000 });
 ok((await page.locator('.game').count()) === 11, '11 Partien in der Liste (die Rapid-Partie wurde ausgefiltert)');
+await page.waitForSelector('#status', { state: 'hidden', timeout: 15000 }).catch(() => {});
 ok(await page.locator('#status').isHidden(), 'Statusleiste verschwindet nach der Analyse');
 const games = await dbAll('games');
 ok(games.every((g) => ['bullet', 'blitz3', 'blitz5'].includes(g.mode)), 'nur Bullet/Blitz 3/Blitz 5 gespeichert');

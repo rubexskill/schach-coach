@@ -38,6 +38,14 @@ export const db = {
   putMany: (store, values) => tx(store, 'readwrite', async (s) => { for (const v of values) s.put(v); }),
   delete: (store, key) => tx(store, 'readwrite', (s) => wrap(s.delete(key))),
   clear: (store) => tx(store, 'readwrite', (s) => wrap(s.clear())),
+  /** Mehrere Stores in EINER Transaktion speichern: entweder alles oder nichts (kein halber Stand bei Abbruch). */
+  async multiPut(ops) {
+    const d = await open();
+    const names = Object.keys(ops);
+    const t = d.transaction(names, 'readwrite');
+    for (const n of names) for (const v of ops[n]) t.objectStore(n).put(v);
+    await new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+  },
   async clearAll() { for (const s of Object.keys(STORES)) await this.clear(s); },
 };
 

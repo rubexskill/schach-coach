@@ -3,6 +3,9 @@
 // (Werte aus Sicht des Spielers, der am Zug ist – so wie Stockfish sie liefert.)
 import { Chess } from '../vendor/chess.js';
 
+/** Version der Auswertung (Genauigkeits-Formel). Ältere gespeicherte Analysen werden ohne Engine neu berechnet. */
+export const ACCURACY_VERSION = 2;
+
 export const CLASSES = ['brilliant', 'best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 export const CLASS_LABEL = {
   brilliant: 'Brillant', best: 'Bester Zug', good: 'Gut',
@@ -92,12 +95,53 @@ export async function evaluatePositions(parsed, engine, { depth = 12, cache, onP
   return evals;
 }
 
+
+// ---- Genauigkeit (öffentlich dokumentierte Lichess-Methode) ----
+// Je Zug: Gewinnchance vorher/nachher aus Sicht des Ziehenden (Bewertung auf ±10 Bauern begrenzt).
+//   Zug-Genauigkeit = 103,1668 · e^(−0,04354 · Verlust) − 3,1669 + 1 (Bonus), auf 0–100 begrenzt.
+// Spiel: gewichtetes Mittel (Gewicht = Schwankung der Gewinnchance in einem Fenster, 0,5–12)
+//   und harmonisches Mittel der Zug-Werte, davon der Durchschnitt.
+const winAcc = (s) => winPct(Math.max(-1000, Math.min(1000, s)));
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const stdev = (xs) => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length); };
+
+export function moveAccuracy(before, after) {
+  return clampN(103.1668 * Math.exp(-0.04354 * (before - after)) - 3.1669 + 1, 0, 100);
+}
+
+/** evals: Bewertungen aller Stellungen (Weiß-Sicht). Liefert Zug-Werte und Spiel-Genauigkeit je Farbe. */
+export function gameAccuracy(evals) {
+  const n = evals.length - 1;
+  const wins = evals.map((e) => winAcc(e.s));
+  const ws = clampN(Math.floor(n / 10), 2, 8);
+  const padded = [...Array(Math.max(0, Math.min(ws, wins.length) - 2)).fill(wins[0]), ...wins];
+  const weights = [];
+  for (let i = 0; i + ws <= padded.length; i++) weights.push(clampN(stdev(padded.slice(i, i + ws)), 0.5, 12));
+  const per = []; const byColor = { w: [], b: [] };
+  for (let i = 0; i < n; i++) {
+    const color = i % 2 === 0 ? 'w' : 'b';
+    const before = color === 'w' ? wins[i] : 100 - wins[i];
+    const after = color === 'w' ? wins[i + 1] : 100 - wins[i + 1];
+    const a = moveAccuracy(before, after);
+    per.push(a);
+    byColor[color].push([a, weights[i] ?? 0.5]);
+  }
+  const mean = (xs) => {
+    if (!xs.length) return null;
+    const sw = xs.reduce((a, [, w]) => a + w, 0);
+    const weighted = xs.reduce((a, [v, w]) => a + v * w, 0) / sw;
+    const harmonic = xs.length / xs.reduce((a, [v]) => a + 1 / Math.max(v, 0.5), 0);
+    return (weighted + harmonic) / 2;
+  };
+  return { per, w: mean(byColor.w), b: mean(byColor.b) };
+}
+
 /** Zugbewertungen, Genauigkeit usw. aus den Stellungsbewertungen */
 export function summarize(parsed, evals) {
   const { fens, moves } = parsed;
   const out = [];
   const counts = { w: Object.fromEntries(CLASSES.map((c) => [c, 0])), b: Object.fromEntries(CLASSES.map((c) => [c, 0])) };
-  const accSum = { w: 0, b: 0 }; const accN = { w: 0, b: 0 };
+  const ga = gameAccuracy(evals);
   moves.forEach((mv, i) => {
     const color = mv.color; // 'w' | 'b'
     const before = evals[i]; const after = evals[i + 1];
@@ -113,17 +157,16 @@ export function summarize(parsed, evals) {
     else if (loss <= 20) cls = 'mistake';
     else cls = 'blunder';
     if (cls === 'best' && isBrilliant(parsed, i, evals, moverBefore, moverAfter)) cls = 'brilliant';
-    const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+    const acc = ga.per[i];
     const pc = pieceCount(fens[i + 1]);
     const ph = i < 20 && pc >= 12 ? 0 : pc <= 6 ? 2 : 1; // 0 Eröffnung, 1 Mittelspiel, 2 Endspiel
     out.push({ cls, loss: +loss.toFixed(1), acc: +acc.toFixed(1), ph });
     counts[color][cls]++;
-    accSum[color] += acc; accN[color]++;
   });
   return {
     moves: out,
     counts,
-    acc: { w: accN.w ? +(accSum.w / accN.w).toFixed(1) : null, b: accN.b ? +(accSum.b / accN.b).toFixed(1) : null },
+    acc: { w: ga.w != null ? +ga.w.toFixed(1) : null, b: ga.b != null ? +ga.b.toFixed(1) : null },
   };
 }
 
@@ -154,7 +197,7 @@ function isBrilliant(parsed, i, evals, moverBefore, moverAfter) {
 export async function analyzeGame(parsed, engine, opts = {}) {
   const evals = await evaluatePositions(parsed, engine, opts);
   const sum = summarize(parsed, evals);
-  return { v: 1, depth: opts.depth || 12, evals, ...sum };
+  return { v: ACCURACY_VERSION, depth: opts.depth || 12, evals, ...sum };
 }
 
 /**
