@@ -25,6 +25,7 @@ export function openLayoutTest() {
       ['Gerüst', 'fest an Fenster (position: fixed), Höhe = Fenster'],
       ['#app Höhe / Leiste endet bei', (() => { const a = document.querySelector('#app').getBoundingClientRect(); const t = document.querySelector('#tabs').getBoundingClientRect(); return `${px(a.height)} / ${px(t.bottom)}`; })()],
       ['Fenster-Reparatur (iOS-Tastaturfehler)', (() => { const v = viewportInfo(); return `größte Höhe ${v.maxH}, ${v.fixes}× repariert`; })()],
+      ['Test volle Höhe', document.documentElement.classList.contains('full-test') ? 'AN' : 'aus'],
       ['Modus', navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'Home-Bildschirm-App (Standalone)' : 'Browser'],
       ['Fixed-Box unten (rot)', (() => { const b = box.querySelector('.lt-bottom').getBoundingClientRect(); return `endet bei ${px(b.bottom)} (Fenster ${innerHeight})`; })()],
     ];
@@ -36,6 +37,13 @@ export function openLayoutTest() {
       h('h3', {}, 'Layout-Testseite'),
       h('p', {}, 'Rot = unterer Rand, blau = oberer Rand, grün = links, gelb = rechts. Mach einen Screenshot und schick ihn mir. Sieht man unten einen dunklen Streifen unter dem roten Balken, liegt es an iOS und nicht an der Tab-Leiste.'),
       table,
+      h('button', { class: 'btn block', id: 'lt-full', onclick: () => {
+        // Test: Gerüst nicht fest ans (zu kurze) Fenster hängen, sondern an 100lvh, ohne Abschneiden durch html/body
+        const on = !document.documentElement.classList.contains('full-test');
+        document.documentElement.classList.toggle('full-test', on);
+        try { localStorage.setItem('fullTest', on ? '1' : ''); } catch {}
+        setTimeout(fill, 200);
+      } }, 'Test: volle Höhe an/aus'),
       h('button', { class: 'btn block', id: 'lt-fix', onclick: () => { fixViewport('Knopf'); setTimeout(fill, 200); } }, 'Fenster jetzt reparieren'),
       h('button', { class: 'btn primary block', id: 'lt-close', onclick: () => box.remove() }, 'Schließen')));
   document.body.append(box);

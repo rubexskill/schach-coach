@@ -128,6 +128,7 @@ export async function syncAndAnalyze({ manual = false } = {}) {
 window.__syncAndAnalyze = syncAndAnalyze;
 
 async function boot() {
+  try { if (localStorage.getItem('fullTest')) document.documentElement.classList.add('full-test'); } catch {}
   installViewportFix();
   buildTabs();
   setupStatus();

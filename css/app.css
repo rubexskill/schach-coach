@@ -285,3 +285,10 @@ input[type=text], select { width: 100%; height: 46px; border-radius: 10px; borde
 
 .board.interactive { touch-action: none; cursor: pointer; }
 .board .piece.dragging { transition: none !important; z-index: 6; filter: drop-shadow(0 4px 6px #0008); }
+
+/* Test „volle Höhe“ (iOS-Fehler: Fenster 59 px zu kurz). html/body nicht fixiert, Gerüst und Tab-Leiste an 100lvh. */
+html.full-test, html.full-test body { position: static; height: 100lvh; min-height: 100lvh; overflow: hidden; }
+html.full-test #app { position: absolute; top: 0; left: 0; right: 0; bottom: auto; height: 100lvh; }
+html.full-test #tabs { position: absolute; bottom: 0; }
+html.full-test .lt-bottom { position: absolute !important; top: calc(100lvh - 14px) !important; bottom: auto !important; }
+html.full-test .lt-root { position: absolute; top: 0; left: 0; right: 0; height: 100lvh; }
