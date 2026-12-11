@@ -160,7 +160,13 @@ export async function migrateAnalyses() {
       // Lange Partien ohne Bauernzug/Schlag: Die alten Bewertungen wurden mit dem 50-Züge-Zähler gerechnet
       // (Stockfish sieht dann Remis) – diese Partien werden neu analysiert, alle anderen nur neu klassifiziert.
       const maxClock = Math.max(0, ...parsed.fens.map((f) => parseInt(f.split(' ')[4], 10) || 0));
-      if (maxClock >= 40) { await db.put('games', { ...g, status: 'queued' }); requeued++; continue; }
+      if (maxClock >= 40) {
+        // Alte (falsche) Analyse, Trophäen und Rätsel sofort entfernen – sonst bleiben z. B. falsche Brillante sichtbar,
+        // bis die Partie neu analysiert ist.
+        const oldPuzzles = allPuzzles.filter((p) => p.gameId === g.id).map((p) => p.id);
+        await db.multiPut({ games: [{ ...g, status: 'queued', trophies: [], counts: null, accMe: null, accOpp: null }] }, { analyses: [g.id], puzzles: oldPuzzles });
+        requeued++; continue;
+      }
       const sum = summarize(parsed, a.evals);
       const analysis = { ...a, ...sum, v: ACCURACY_VERSION };
       const stale = allPuzzles.filter((p) => p.gameId === g.id && !['mistake', 'blunder'].includes(analysis.moves[p.ply]?.cls)).map((p) => p.id);

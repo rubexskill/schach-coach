@@ -10,6 +10,7 @@ import { openDailyCount } from './daily.js';
 import { renderTrophies, unseenTrophyCount } from './views/trophies.js';
 import { renderProgress } from './views/progress.js';
 import { renderSettings } from './views/settings.js';
+import { installViewportFix } from './viewportfix.js';
 
 const TABS = [
   { id: 'games', label: 'Partien', icon: ICON.games, render: renderGames },
@@ -81,7 +82,7 @@ function setupStatus() {
     if (showAnalysis) {
       const frac = prog.running && prog.posTotal ? prog.pos / prog.posTotal : 0;
       const pct = prog.total ? ((prog.done + frac) / prog.total) * 100 : 0;
-      const title = prog.paused ? h('span', {}, 'Analyse pausiert') : prog.held ? h('span', {}, 'Analyse wartet – du bist gerade beschäftigt') : h('span', {}, h('span', { class: 'spin' }), 'Analysiere …');
+      const title = prog.paused ? h('span', {}, 'Analyse pausiert') : !prog.running && prog.error ? h('span', {}, 'Analyse: Problem') : prog.held ? h('span', {}, 'Analyse wartet – du bist gerade beschäftigt') : h('span', {}, h('span', { class: 'spin' }), 'Analysiere …');
       const btn = prog.paused
         ? h('button', { class: 'st-btn', id: 'btn-resume', onclick: () => resumeAnalysis() }, 'Fortsetzen')
         : h('button', { class: 'st-btn', id: 'btn-pause', onclick: () => pauseAnalysis() }, 'Pause');
@@ -95,7 +96,15 @@ function setupStatus() {
     $('#app').classList.toggle('has-status', parts.length > 0);
   };
   bus.on('sync', (s) => { sync = s; draw(); });
-  bus.on('progress', (p) => { prog = p; draw(); if (!p.running) updateBadge(); });
+  // Fortschritt kommt nach jeder Stellung – die Leiste höchstens alle 0,7 s neu zeichnen (flüssige Bedienung)
+  let drawTimer = null; let lastKey = '';
+  const drawSoon = () => { if (!drawTimer) drawTimer = setTimeout(() => { drawTimer = null; draw(); }, 700); };
+  bus.on('progress', (p) => {
+    prog = p;
+    const key = `${p.running}|${p.paused}|${p.held}|${p.done}|${p.total}|${p.error}`;
+    if (key !== lastKey) { lastKey = key; clearTimeout(drawTimer); drawTimer = null; draw(); } else drawSoon();
+    if (!p.running) updateBadge();
+  });
   loadProgress();
   bus.on('puzzles-changed', updateBadge);
   bus.on('trophies-seen', updateBadge);
@@ -119,6 +128,7 @@ export async function syncAndAnalyze({ manual = false } = {}) {
 window.__syncAndAnalyze = syncAndAnalyze;
 
 async function boot() {
+  installViewportFix();
   buildTabs();
   setupStatus();
   // Partieliste nicht bei jedem Analyse-Fortschritt neu bauen: höchstens alle 5 s und nie, während gescrollt/getippt wird

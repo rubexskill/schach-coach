@@ -7,7 +7,7 @@ import { Chess } from '../vendor/chess.js';
  * Version der Auswertung (Formeln + Zugklassifizierung). Ältere gespeicherte Analysen werden neu klassifiziert
  * (ohne Engine, aus den gespeicherten Bewertungen). 3 = strenge Brillant-Regeln, erzwungene Züge, Halbzugzähler auf 0.
  */
-export const ACCURACY_VERSION = 3;
+export const ACCURACY_VERSION = 4; // 4 = Brillant-Regel an chess.com angenähert (alle Partien neu einstufen)
 
 export const CLASSES = ['brilliant', 'best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 export const CLASS_LABEL = {

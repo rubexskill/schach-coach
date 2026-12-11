@@ -1,5 +1,6 @@
 // Layout-Testseite: farbige Ränder am echten Bildschirmrand + gemessene Werte (für Screenshots bei Layout-Problemen)
 import { h } from '../util.js';
+import { viewportInfo, fixViewport } from '../viewportfix.js';
 
 export function openLayoutTest() {
   const probe = (css) => { const e = h('div', { style: { position: 'fixed', left: 0, top: 0, visibility: 'hidden', pointerEvents: 'none', ...css } }); document.body.append(e); const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); const v = { w: r.width, h: r.height, pt: cs.paddingTop, pb: cs.paddingBottom }; e.remove(); return v; };
@@ -23,6 +24,7 @@ export function openLayoutTest() {
       ['Fenster-Versatz (screenY)', `${window.screenY} / ${window.screenTop ?? '?'}`],
       ['Gerüst', 'fest an Fenster (position: fixed), Höhe = Fenster'],
       ['#app Höhe / Leiste endet bei', (() => { const a = document.querySelector('#app').getBoundingClientRect(); const t = document.querySelector('#tabs').getBoundingClientRect(); return `${px(a.height)} / ${px(t.bottom)}`; })()],
+      ['Fenster-Reparatur (iOS-Tastaturfehler)', (() => { const v = viewportInfo(); return `größte Höhe ${v.maxH}, ${v.fixes}× repariert`; })()],
       ['Modus', navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'Home-Bildschirm-App (Standalone)' : 'Browser'],
       ['Fixed-Box unten (rot)', (() => { const b = box.querySelector('.lt-bottom').getBoundingClientRect(); return `endet bei ${px(b.bottom)} (Fenster ${innerHeight})`; })()],
     ];
@@ -34,6 +36,7 @@ export function openLayoutTest() {
       h('h3', {}, 'Layout-Testseite'),
       h('p', {}, 'Rot = unterer Rand, blau = oberer Rand, grün = links, gelb = rechts. Mach einen Screenshot und schick ihn mir. Sieht man unten einen dunklen Streifen unter dem roten Balken, liegt es an iOS und nicht an der Tab-Leiste.'),
       table,
+      h('button', { class: 'btn block', id: 'lt-fix', onclick: () => { fixViewport('Knopf'); setTimeout(fill, 200); } }, 'Fenster jetzt reparieren'),
       h('button', { class: 'btn primary block', id: 'lt-close', onclick: () => box.remove() }, 'Schließen')));
   document.body.append(box);
   const fill = () => { table.replaceChildren(...rows().map(([k, v]) => h('div', { class: 'lt-row' }, h('span', {}, k), h('b', {}, String(v))))); };
