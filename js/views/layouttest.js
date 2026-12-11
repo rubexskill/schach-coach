@@ -17,6 +17,9 @@ export function openLayoutTest() {
       ['100vh / 100dvh', `${heightOf('vh')} / ${heightOf('dvh')}`],
       ['100svh / 100lvh', `${heightOf('svh')} / ${heightOf('lvh')}`],
       ['Safe-Area oben / unten', `${env('Top')} / ${env('Bottom')}`],
+      ['Viewport-Meta', document.querySelector('meta[name=viewport]')?.content || 'fehlt'],
+      ['Statusleisten-Meta', document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]')?.content || 'fehlt'],
+      ['Fenster-Versatz (screenY)', `${window.screenY} / ${window.screenTop ?? '?'}`],
       ['Modus', navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'Home-Bildschirm-App (Standalone)' : 'Browser'],
       ['Fixed-Box unten (rot)', (() => { const b = box.querySelector('.lt-bottom').getBoundingClientRect(); return `endet bei ${px(b.bottom)} (Fenster ${innerHeight})`; })()],
     ];
