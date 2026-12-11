@@ -6,6 +6,7 @@ import { syncGames } from './chesscom.js';
 import { runQueue, loadProgress, migrateAnalyses, pauseAnalysis, resumeAnalysis } from './queue.js';
 import { renderGames } from './views/games.js';
 import { renderPuzzles } from './views/puzzles.js';
+import { openDailyCount } from './daily.js';
 import { renderTrophies, unseenTrophyCount } from './views/trophies.js';
 import { renderProgress } from './views/progress.js';
 import { renderSettings } from './views/settings.js';
@@ -44,8 +45,7 @@ async function renderTab() {
 export const rerender = async () => { const v = $('#view'); const top = v.scrollTop; await renderTab(); v.scrollTop = top; };
 
 async function updateBadge() {
-  const puzzles = await db.getAll('puzzles');
-  const due = puzzles.filter((p) => p.streak < 3 && p.due <= Date.now()).length;
+  const due = await openDailyCount();
   const mark = (tab, n, cls = '') => {
     const btn = $(`#tabs button[data-tab=${tab}]`);
     btn.querySelector('.dot')?.remove();
@@ -112,19 +112,7 @@ export async function syncAndAnalyze({ manual = false } = {}) {
 }
 window.__syncAndAnalyze = syncAndAnalyze;
 
-// iOS-Sonderfall: In der Home-Bildschirm-App kann der Seitenbereich kürzer gemessen werden als der Bildschirm
-// (dann bliebe unter der Tab-Leiste ein leerer Streifen). Nur in diesem Fall wird die Höhe angepasst.
-function fitStandalone() {
-  const app = $('#app');
-  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const gap = screen.height - innerHeight;
-  if (standalone && innerHeight > innerWidth && gap > 1 && gap <= 120) { app.style.height = screen.height + 'px'; app.style.bottom = 'auto'; }
-  else { app.style.height = ''; app.style.bottom = ''; }
-}
-
 async function boot() {
-  fitStandalone();
-  addEventListener('resize', fitStandalone); addEventListener('orientationchange', () => setTimeout(fitStandalone, 200));
   buildTabs();
   setupStatus();
   bus.on('games-changed', () => { if (current === 'games' && !$('#overlay').firstChild) rerender(); });

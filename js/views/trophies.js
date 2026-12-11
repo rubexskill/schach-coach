@@ -5,6 +5,7 @@ import { parseGame } from '../chesscom.js';
 import { findTrophies } from '../analysis.js';
 import { Board } from '../board.js';
 import { openGame } from './game.js';
+import { explainBrilliant } from '../explain.js';
 
 let withGreat = false;
 const idOf = (g, t) => `${g.id}:${t.ply}`;
@@ -56,14 +57,21 @@ export async function renderTrophies(root) {
   }
 
   const grid = h('div', { class: 'trophy-grid' });
+  const analyses = new Map();
   const fresh = [];
-  list.forEach(({ g, t }) => {
+  for (const { g, t } of list) {
     const id = idOf(g, t);
     const isNew = !seen.has(id);
     if (isNew) fresh.push(id);
-    let parsed; try { parsed = parseGame(g.pgn); } catch { return; }
+    let parsed; try { parsed = parseGame(g.pgn); } catch { continue; }
     const mv = parsed.moves[t.ply - 1];
-    if (!mv) return;
+    if (!mv) continue;
+    let why = null;
+    if (t.type === 'brilliant') {
+      if (!analyses.has(g.id)) analyses.set(g.id, await db.get('analyses', g.id));
+      const an = analyses.get(g.id);
+      try { if (an) why = explainBrilliant({ fens: parsed.fens, moves: parsed.moves, analysis: an, i: t.ply - 1, mine: true }); } catch {}
+    }
     const mini = new Board({ orientation: g.color, coords: false });
     mini.setFen(parsed.fens[t.ply - 1], { animate: false });
     mini.setState({ arrows: [{ from: mv.from, to: mv.to, color: t.type === 'brilliant' ? '#1bb5ab' : '#5aa7e0' }] });
@@ -75,9 +83,10 @@ export async function renderTrophies(root) {
         h('b', {}, `${num} ${fmtSan(mv.san, settings.german)}`),
         h('span', {}, kind === 'brilliant' ? 'Brillant' : 'Großartig'),
         h('small', {}, `${fmtDate(g.end, true)} · ${g.opp}`),
-        h('small', {}, MODE_LABEL[g.mode])));
+        h('small', {}, MODE_LABEL[g.mode]),
+        why ? h('p', { class: 'why-short' }, why.short) : null));
     grid.append(card);
-  });
+  }
   root.append(grid);
 
   // erst nach dem Zeichnen als gesehen markieren: beim nächsten Besuch ohne Animation

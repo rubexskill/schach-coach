@@ -8,6 +8,7 @@ import { ICON } from '../icons.js';
 import { CLASSES, CLASS_LABEL, CLASS_SYMBOL, winPct, lineToSan } from '../analysis.js';
 import { buildGameText, copyText } from '../share.js';
 import { analyzeOne } from '../queue.js';
+import { explainBrilliant, buildBrilliantText } from '../explain.js';
 
 const BAD = new Set(['inaccuracy', 'mistake', 'blunder']);
 const NO_ARROW = new Set(['best', 'brilliant']);
@@ -219,6 +220,33 @@ export async function openGame(id, { ply: startPly = null } = {}) {
         hadMate ? h('p', {}, h('strong', {}, `Hier gab es Matt in ${Math.abs(before.m)}!`)) : null,
         bestSan ? h('p', {}, 'Besser war: ', h('strong', {}, san(bestSan)), ` (Bewertung danach ${fmtEval(analysis.evals[i])})`) : null,
         h('p', {}, `Stellung jetzt: ${fmtEval(analysis.evals[st.ply])}`))));
+    if (a.cls === 'brilliant') info.append(brilliantBox(i, mine));
+  }
+
+  // Erklärung für brillante Züge (aus den gespeicherten Engine-Daten, ohne KI)
+  function brilliantBox(i, mine) {
+    let ex;
+    try { ex = explainBrilliant({ fens: parsed.fens, moves: parsed.moves, analysis, i, mine }); } catch { return h('span'); }
+    const chips = h('div', { class: 'line-moves' });
+    const parts = parsed.fens[i].split(' ');
+    let num = +parts[5]; let white = parts[1] === 'w';
+    ex.sans.forEach((sn, k) => {
+      if (white) chips.append(h('span', { class: 'num' }, `${num}.`)); else if (k === 0) chips.append(h('span', { class: 'num' }, `${num}...`));
+      chips.append(h('button', { onclick: () => { stopPlay(); enterVariation(i, ex.line, k + 1); } }, san(sn)));
+      if (!white) num++;
+      white = !white;
+    });
+    return h('div', { class: 'why', id: 'why-brilliant' },
+      h('h4', {}, 'Warum ist das brillant?'),
+      h('p', {}, ex.text),
+      h('div', { class: 'why-facts' },
+        h('span', {}, h('small', {}, 'Geopfert'), h('b', {}, `${ex.pieceName} (${ex.square})`)),
+        h('span', {}, h('small', {}, 'Gewinnchance'), h('b', {}, `${ex.before} % → ${ex.after} %`))),
+      h('small', { class: 'muted' }, 'Beste Fortsetzung (antippen zum Nachspielen):'),
+      chips,
+      h('div', { class: 'why-btns' },
+        h('button', { class: 'btn small', id: 'btn-play-brilliant', html: ICON.play + '<span>Variante abspielen</span>', onclick: () => playVariation(i, ex.line) }),
+        h('button', { class: 'btn small', id: 'btn-claude-brilliant', html: ICON.copy + '<span>Mehr Erklärung von Claude</span>', onclick: () => copyText(buildBrilliantText({ game, parsed, analysis, i, expl: ex, settings })) })));
   }
 
   function renderLine(arrowsOut) {

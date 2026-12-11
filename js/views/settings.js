@@ -2,6 +2,7 @@
 import { h, clear, toast, fmtDay } from '../util.js';
 import { db, getSettings, saveSettings, getMeta } from '../db.js';
 import { loadOlder } from '../chesscom.js';
+import { openLayoutTest } from './layouttest.js';
 import { enqueue, pauseAnalysis, resumeAnalysis, progress } from '../queue.js';
 
 export async function renderSettings(root) {
@@ -58,6 +59,7 @@ export async function renderSettings(root) {
   probe.remove();
   root.append(h('div', { class: 'card' }, h('h3', {}, 'Über die App'),
     h('p', { class: 'muted', id: 'display-info', style: { margin: '0 0 8px', fontSize: '12px', userSelect: 'text', webkitUserSelect: 'text' } }, info),
+    h('button', { class: 'btn block', id: 'btn-layout-test', style: { marginBottom: '10px' }, onclick: openLayoutTest }, 'Layout-Testseite (Fehlersuche)'),
     h('p', { style: { margin: 0, fontSize: '14px' } }, 'Schach-Coach, Version 1. Analyse mit Stockfish 19 (WebAssembly, GPL-3.0), Regeln mit chess.js (BSD), Figuren von Colin M. Burnett (GPL-2.0+). Details in der README.')));
 }
 

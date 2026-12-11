@@ -33,7 +33,7 @@ export async function renderGames(root) {
   const accs = list.filter((g) => g.accMe != null).map((g) => g.accMe);
   const avg = accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null;
   root.append(h('div', { class: 'tile-row' },
-    h('div', { class: 'tile' }, h('b', {}, `${wins}/${list.length - wins - losses}/${losses}`), h('span', {}, 'Siege/Remis/Niederl.')),
+    h('div', { class: 'tile' }, h('b', {}, `${wins}/${list.length - wins - losses}/${losses}`), h('span', { class: 'nw', title: 'Siege / Remis / Niederlagen' }, 'S / R / N')),
     h('div', { class: 'tile' }, h('b', {}, list.length ? Math.round((wins / list.length) * 100) + ' %' : '–'), h('span', {}, 'Siegquote')),
     h('div', { class: 'tile' }, h('b', {}, avg != null ? avg + ' %' : '–'), h('span', {}, 'Ø Genauigkeit'))));
 

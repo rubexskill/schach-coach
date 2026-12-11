@@ -9,9 +9,9 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg2); color: var(--text); overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; width: 100%; background: var(--bg2); color: var(--text); overscroll-behavior: none; overscroll-behavior-x: none; overflow: hidden; overflow-x: hidden; position: fixed; inset: 0; }
 body { font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-#app { position: fixed; inset: 0; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; background: var(--bg); }
+#app { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; background: var(--bg); }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 h1, h2, h3 { margin: 0; line-height: 1.2; }
@@ -19,12 +19,15 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .hide, [hidden] { display: none !important; }
 
 /* Hauptbereich */
-#view { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--safe-t) + 12px) 14px 24px; outline: none; min-height: 0; }
+#view { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--safe-t) + 12px) 14px calc(var(--tab-h) + var(--safe-b) + 24px); outline: none; min-height: 0; overflow-x: hidden; overscroll-behavior-x: none; touch-action: pan-y; }
+#view svg, #view img, #view canvas { max-width: 100%; }
+.chips, .line-moves { touch-action: pan-x pan-y; }
 .page-title { font-size: 28px; font-weight: 800; letter-spacing: -.5px; margin: 4px 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
 /* Tab-Leiste */
-#tabs { flex: none; position: relative; display: flex; background: var(--bg2); border-top: 1px solid #000; padding-bottom: var(--safe-b); z-index: 20; }
-#tabs button { flex: 1; min-width: 0; height: var(--tab-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10.5px; font-weight: 600; color: var(--muted); transition: color .15s; position: relative; }
+#tabs { position: fixed; left: max(0px, calc(50% - 280px)); width: min(100%, 560px); bottom: 0; display: flex; background: var(--bg2); border-top: 1px solid #000; padding-bottom: var(--safe-b); height: calc(var(--tab-h) + var(--safe-b) + 1px); box-shadow: 0 300px 0 var(--bg2); z-index: 20; }
+#tabs button { flex: 1 1 0; min-width: 0; height: var(--tab-h); display: grid; grid-template-rows: 26px auto; justify-items: center; align-content: center; row-gap: 1px; font-size: 11px; line-height: 13px; font-weight: 600; color: var(--muted); transition: color .15s; position: relative; overflow: visible; }
+#tabs button span:not(.dot) { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; opacity: 1; }
 #tabs button svg { width: 24px; height: 24px; fill: currentColor; transition: transform .2s; }
 #tabs button.active { color: var(--green); }
 #tabs button.active svg { transform: translateY(-1px) scale(1.08); }
@@ -99,7 +102,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; flex: none; }
 .icon-btn svg { width: 24px; height: 24px; fill: currentColor; }
 .icon-btn:active { background: var(--card); }
-.page { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px calc(24px + var(--safe-b)); }
+.page { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior-x: none; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding: 10px 12px calc(24px + var(--safe-b)); }
 
 /* Spieler-Zeile über/unter dem Brett */
 .pl { display: flex; align-items: center; gap: 8px; padding: 4px 2px; min-height: 34px; font-weight: 700; }
@@ -228,11 +231,12 @@ input[type=text], select { width: 100%; height: 46px; border-radius: 10px; borde
 .switch input:checked + .sw-ui::after { transform: translateX(18px); }
 .switch input:focus-visible + .sw-ui { outline: 2px solid var(--green); outline-offset: 2px; }
 .switch small { grid-column: 2; color: var(--muted); font-size: 12px; }
-.trophy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.trophy { text-align: left; background: var(--card); border-radius: 14px; padding: 8px; position: relative; transition: transform .1s; display: block; width: 100%; }
+.trophy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.trophy { min-width: 0; overflow: hidden; text-align: left; background: var(--card); border-radius: 14px; padding: 8px; position: relative; transition: transform .1s; display: block; width: 100%; }
 .trophy:active { transform: scale(.97); }
 .trophy .mini { position: relative; }
-.trophy .mini .board { box-shadow: none; border-radius: 6px; pointer-events: none; }
+.trophy .mini { min-width: 0; max-width: 100%; }
+.trophy .mini .board { max-width: 100%; box-shadow: none; border-radius: 6px; pointer-events: none; }
 .trophy .tbadge { position: absolute; left: 6px; top: 6px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; display: grid; place-items: center; font-weight: 900; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px #0007; z-index: 12; }
 .trophy .tbadge.brilliant { background: var(--c-brilliant); } .trophy .tbadge.great { background: #5aa7e0; }
 .trophy .tinfo { padding: 8px 4px 2px; display: flex; flex-direction: column; gap: 1px; }
@@ -247,3 +251,31 @@ input[type=text], select { width: 100%; height: 46px; border-radius: 10px; borde
 @keyframes trophyIn { 0% { opacity: 0; transform: scale(.7) rotate(-4deg); } 60% { opacity: 1; transform: scale(1.06) rotate(1deg); } 100% { transform: none; } }
 @keyframes glow { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes newPulse { 50% { transform: scale(1.15); } }
+
+.trophy .why-short { margin: 4px 0 0; font-size: 12px; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+.page-title, .trophy-head, .trophy-count { min-width: 0; overflow-wrap: anywhere; }
+
+/* Erklärung brillanter Züge */
+.why { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.why h4 { margin: 0 0 6px; font-size: 15px; color: var(--c-brilliant); }
+.why p { margin: 0 0 10px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.why-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.why-facts span { background: var(--bg2); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.why-facts small { display: block; font-size: 12px; color: var(--muted); }
+.why-facts b { font-size: 15px; overflow-wrap: anywhere; }
+.why-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.why-btns .btn { flex: 1 1 150px; }
+
+/* Layout-Testseite */
+.lt-root { position: fixed; inset: 0; z-index: 100; background: #222; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.lt { position: fixed; display: block; z-index: 101; }
+.lt-top { top: 0; left: 0; right: 0; height: 10px; background: #3a7bff; }
+.lt-bottom { bottom: 0; left: 0; right: 0; height: 14px; background: #e03030; }
+.lt-left { top: 0; bottom: 0; left: 0; width: 8px; background: #2fbf4f; }
+.lt-right { top: 0; bottom: 0; right: 0; width: 8px; background: #f1c232; }
+.lt-card { position: relative; z-index: 102; width: calc(100% - 48px); max-width: 420px; max-height: calc(100% - 80px); overflow-y: auto; background: var(--card); border-radius: 14px; padding: 14px; }
+.lt-card p { font-size: 13px; color: var(--muted); margin: 6px 0 10px; }
+.lt-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--line); user-select: text; -webkit-user-select: text; }
+.lt-row b { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.lt-card .btn { margin-top: 12px; }
+.tile span.nw { white-space: nowrap; }

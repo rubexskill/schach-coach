@@ -117,6 +117,8 @@ ok(await page.locator('#overlay').isHidden(), 'Zurück-Knopf schließt die Parti
 
 section('4. Rätsel');
 await tabBtn('puzzles').click();
+await page.waitForSelector('#range-chips');
+await page.locator('#range-chips [data-days="0"]').click(); // Testpartien sind älter als 14 Tage
 await page.waitForSelector('#btn-practice');
 const puzzles = await dbAll('puzzles');
 ok(puzzles.length > 5, `${puzzles.length} Rätsel aus den Fehlern erzeugt`);

@@ -7,18 +7,17 @@ import { ICON } from '../icons.js';
 import { CLASS_LABEL } from '../analysis.js';
 import { buildPuzzleText, copyText } from '../share.js';
 import { closeOverlay, openGame } from './game.js';
+import { MASTER, RANGES, DAILY_SIZES, isMastered, isDue, inRange, pickBest, getDailyPlan, setRange, setDailySize, markDone } from '../daily.js';
 
 const MIN = 60 * 1000; const DAY = 24 * 60 * MIN;
 // Abstände bis zur nächsten Wiederholung nach 0,1,2 sauberen Lösungen in Folge
 const INTERVALS = [10 * MIN, 1 * DAY, 3 * DAY, 60 * DAY];
-const MASTER = 3; // so viele saubere Lösungen in Folge = "sicher gelöst"
 const SESSION_SIZE = 10;
-
-export const isMastered = (p) => p.streak >= MASTER;
-export const isDue = (p) => !isMastered(p) && p.due <= Date.now();
+export { isMastered, isDue };
 
 export async function renderPuzzles(root) {
-  const all = await db.getAll('puzzles');
+  const plan = await getDailyPlan();
+  const { all, days, size } = plan;
   clear(root);
   root.append(h('div', { class: 'page-title' }, 'Rätsel'));
   if (!all.length) {
@@ -26,40 +25,52 @@ export async function renderPuzzles(root) {
       'Sobald Partien analysiert sind, entstehen hier automatisch Rätsel aus deinen Fehlern. Das kann einen Moment dauern.'));
     return;
   }
-  const due = all.filter(isDue); const mastered = all.filter(isMastered);
-  const open = all.filter((p) => !isMastered(p));
-  const att = all.filter((p) => p.type === 'attack'); const def = all.filter((p) => p.type === 'defense');
+  // Zeitraum-Filter (wird gespeichert)
+  root.append(h('div', { class: 'chips', id: 'range-chips' }, ...RANGES.map(([d, label]) =>
+    h('button', { class: 'chip' + (d === days ? ' active' : ''), dataset: { days: d }, onclick: async () => { await setRange(d); bus.emit('puzzles-changed'); renderPuzzles(root); } }, label))));
+  const view = all.filter((p) => inRange(p, days));
+  const hidden = all.length - view.length;
+  const mastered = view.filter(isMastered);
+  const open = view.filter((p) => !isMastered(p));
+  const att = view.filter((p) => p.type === 'attack'); const def = view.filter((p) => p.type === 'defense');
+  const left = plan.puzzles.length;
   root.append(h('div', { class: 'tile-row' },
-    h('div', { class: 'tile' }, h('b', {}, due.length), h('span', {}, 'Heute fällig')),
+    h('div', { class: 'tile' }, h('b', { id: 'tile-open' }, left), h('span', {}, 'Heute offen')),
     h('div', { class: 'tile' }, h('b', {}, `${mastered.length}`), h('span', {}, 'Sicher gelöst')),
-    h('div', { class: 'tile' }, h('b', {}, all.length), h('span', {}, 'Rätsel gesamt'))));
+    h('div', { class: 'tile' }, h('b', {}, view.length), h('span', {}, days ? 'Im Zeitraum' : 'Rätsel gesamt'))));
   const start = (list) => openPuzzleSession(list);
-  root.append(h('button', { class: 'btn primary block', id: 'btn-practice', disabled: !due.length, onclick: () => start(pick(due)) },
-    due.length ? `Jetzt üben (${Math.min(due.length, SESSION_SIZE)} von ${due.length})` : 'Heute ist alles geschafft'));
-  if (!due.length && open.length) {
-    root.append(h('button', { class: 'btn block', id: 'btn-extra', style: { marginTop: '8px' }, onclick: () => start(pick(open)) }, 'Trotzdem weiter üben'));
+  const doneToday = plan.done.length;
+  root.append(h('button', { class: 'btn primary block', id: 'btn-practice', disabled: !left, onclick: () => start(plan.puzzles) },
+    left ? `Tagesrunde starten (${left} Rätsel)` : doneToday ? `Tagesrunde geschafft (${doneToday} gelöst)` : 'Heute ist nichts fällig'));
+  if (!left && open.length) {
+    root.append(h('button', { class: 'btn block', id: 'btn-extra', style: { marginTop: '8px' }, onclick: () => start(pickBest(open, SESSION_SIZE)) }, 'Trotzdem weiter üben'));
   }
-  const pct = (n) => (all.length ? Math.round((n / all.length) * 100) : 0);
-  root.append(h('div', { class: 'card', style: { marginTop: '14px' } }, h('h3', {}, 'Deine Rätsel'),
-    bar('Angriff', att.length, all.length, '#7fe0a0', `${att.length}`),
-    bar('Verteidigung', def.length, all.length, '#ffb36b', `${def.length}`),
-    bar('Sicher gelöst', mastered.length, all.length, '#81b64c', `${pct(mastered.length)} %`)));
+  root.append(h('div', { class: 'card', style: { marginTop: '14px' } }, h('h3', {}, 'Tagesrunde'),
+    h('label', { class: 'f', for: 'sel-daily' }, 'Rätsel pro Tag'),
+    selectEl('sel-daily', DAILY_SIZES.map((n) => [n, `${n} Rätsel`]), size, async (v) => { await setDailySize(+v); bus.emit('puzzles-changed'); renderPuzzles(root); }),
+    h('p', { class: 'muted', style: { margin: '10px 0 0', fontSize: '13px' } }, 'Zuerst Patzer, dann Fehler – bevorzugt die Fehlerarten, die bei dir oft vorkommen. Ähnliche Stellungen kommen nicht doppelt.')));
+  const pct = (n) => (view.length ? Math.round((n / view.length) * 100) : 0);
+  root.append(h('div', { class: 'card' }, h('h3', {}, 'Deine Rätsel'),
+    bar('Angriff', att.length, view.length, '#7fe0a0', `${att.length}`),
+    bar('Verteidigung', def.length, view.length, '#ffb36b', `${def.length}`),
+    bar('Sicher gelöst', mastered.length, view.length, '#81b64c', `${pct(mastered.length)} %`),
+    hidden ? h('p', { class: 'muted', id: 'hidden-note', style: { margin: '10px 0 0', fontSize: '13px' } }, `${hidden} ältere Rätsel sind ausgeblendet. Unter „Alle“ findest du sie weiter.`) : null));
   root.append(h('div', { class: 'card' }, h('h3', {}, 'So funktioniert es'),
     h('p', { style: { margin: '0 0 8px', fontSize: '14px' } }, h('b', {}, 'Angriff: '), 'Du hast eine starke Chance (Figur gewinnen, Matt) verpasst. Finde den besten Zug.'),
     h('p', { style: { margin: '0 0 8px', fontSize: '14px' } }, h('b', {}, 'Verteidigung: '), 'Der Gegner drohte etwas, und dein Zug hat es übersehen. Erkenne die Drohung und wehre sie ab.'),
-    h('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } }, `Falsch gelöste Rätsel kommen nach 10 Minuten wieder. Wenn du ein Rätsel ${MASTER}-mal richtig und ohne Hinweis löst (heute, morgen, in ein paar Tagen), gilt es als sicher gelöst.`)));
+    h('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } }, `Falsch gelöste Rätsel kommen wieder (nach 10 Minuten, dann in den nächsten Tagesrunden), auch wenn sie älter werden. Wenn du ein Rätsel ${MASTER}-mal richtig und ohne Hinweis löst (heute, morgen, in ein paar Tagen), gilt es als sicher gelöst.`)));
+}
+
+function selectEl(id, opts, value, onChange) {
+  const el = h('select', { id }, ...opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
+  el.addEventListener('change', () => onChange(el.value));
+  return el;
 }
 
 function bar(label, v, total, color, txt) {
   const fill = h('i', { style: { background: color } });
   requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = total ? (v / total) * 100 + '%' : '0'; }));
   return h('div', { class: 'hbar' }, h('span', {}, label), h('div', { class: 'track' }, fill), h('span', { class: 'v' }, txt));
-}
-
-function pick(list) {
-  // Fehlgeschlagene zuerst, dann nach Fälligkeit; leicht mischen
-  const s = [...list].sort((a, b) => a.due - b.due || Math.random() - 0.5);
-  return s.slice(0, SESSION_SIZE);
 }
 
 /** Rätsel-Runde in einem Vollbild-Fenster */
@@ -185,6 +196,7 @@ export async function openPuzzleSession(list) {
       if (clean) { rec.streak = (rec.streak || 0) + 1; rec.box = Math.min(3, rec.streak); rec.due = Date.now() + INTERVALS[Math.min(rec.streak, 3)]; }
       else { rec.streak = 0; rec.box = 0; rec.due = Date.now() + INTERVALS[0]; }
       await db.put('puzzles', stripRuntime(rec));
+      await markDone(rec.id);
       results.push(clean ? 'ok' : 'fail');
       if (!clean && !requeued.has(rec.id)) { requeued.add(rec.id); queue.push({ ...rec }); }
       bus.emit('puzzles-changed');

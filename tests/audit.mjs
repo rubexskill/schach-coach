@@ -32,6 +32,8 @@ for (const vp of [null, { width: 320, height: 568 }]) {
   const label = vp ? 'iPhone SE (320 breit)' : 'iPhone 13 (390 breit)';
   console.log(`\n=== ${label} ===`);
   const { browser, page, logs } = await setup(vp);
+  // Trophäen aus echten Partien erzeugen (brillant + großartig), damit die Trophäen-Seite gefüllt ist
+  await page.evaluate(() => new Promise((res, rej) => { const r = indexedDB.open('schach-coach'); r.onsuccess = () => { const t = r.result.transaction('games', 'readwrite'); const st = t.objectStore('games'); const q = st.getAll(); q.onsuccess = () => { q.result.filter((g) => g.status === 'done').slice(0, 6).forEach((g, i) => { g.trophies = [{ ply: 10 + (i % 3) * 2 + (g.color === 'w' ? 1 : 2), type: i % 2 ? 'great' : 'brilliant' }, { ply: 20 + (g.color === 'w' ? 1 : 2), type: 'brilliant' }]; st.put(g); }); }; t.oncomplete = res; t.onerror = rej; }; }));
   const W = (await page.viewportSize()).width, H = (await page.viewportSize()).height;
   const screens = [
     ['Partien', async () => page.locator('#tabs button[data-tab=games]').click()],
@@ -42,14 +44,23 @@ for (const vp of [null, { width: 320, height: 568 }]) {
   ];
   for (const [name, go] of screens) {
     await go(); await page.waitForTimeout(500);
+    if (name === 'Trophäen') { const nT = await page.locator('.trophy').count(); ok(nT >= 4, `Trophäen: ${nT} Karten zum Prüfen vorhanden`); await shot(page, vp ? 'audit-se-trophaeen' : 'audit-13-trophaeen'); }
     const g = await page.evaluate(() => {
       const t = document.querySelector('#tabs').getBoundingClientRect(); const v = document.querySelector('#view');
       const vr = v.getBoundingClientRect();
-      return { tabBottom: t.bottom, tabH: t.height, viewBottom: vr.bottom, tabTop: t.top, overflowX: document.documentElement.scrollWidth > innerWidth || v.scrollWidth > v.clientWidth + 1, innerH: innerHeight };
+      return { tabBottom: t.bottom, tabH: t.height, viewBottom: vr.bottom, tabTop: t.top, overflowX: document.documentElement.scrollWidth > innerWidth || v.scrollWidth > v.clientWidth + 1, innerH: innerHeight,
+        tabPos: getComputedStyle(document.querySelector('#tabs')).position,
+        labels: [...document.querySelectorAll('#tabs button')].map((b) => { const sp = b.querySelector('span:not(.dot)'); const r = sp.getBoundingClientRect(); const bb = b.getBoundingClientRect(); return { t: sp.textContent, h: r.height, visible: getComputedStyle(sp).visibility !== 'hidden' && getComputedStyle(sp).display !== 'none' && sp.scrollWidth <= sp.clientWidth + 1, inside: r.top >= bb.top - 0.5 && r.bottom <= bb.bottom + 0.5 }; }),
+        bodyOx: getComputedStyle(document.body).overflowX, viewOx: getComputedStyle(v).overflowX,
+        noPageScroll: document.scrollingElement.scrollWidth <= innerWidth && document.scrollingElement.scrollLeft === 0,
+        wide: [...v.querySelectorAll('*')].filter((e) => { if (e.closest('.chips, .movelist, .line-moves')) return false; const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map((e) => (e.className && e.className.baseVal === undefined ? e.className : e.tagName).toString().slice(0, 24)).slice(0, 5) };
     });
     ok(Math.abs(g.tabBottom - H) < 0.5, `${name}: Tab-Leiste endet exakt am unteren Bildschirmrand (${g.tabBottom} von ${H})`);
     ok(Math.abs(g.tabH - (49 + SAFE_B + 1)) < 1.5, `${name}: Leistenhöhe = 49 + Safe-Area ${SAFE_B} (+1 Linie) = ${g.tabH}`);
-    ok(Math.abs(g.viewBottom - g.tabTop) < 0.5, `${name}: Inhalt endet genau über der Leiste (nichts darunter)`);
+    ok(g.tabPos === 'fixed', `${name}: Tab-Leiste ist position: fixed`);
+    ok(g.labels.every((l) => l.h > 8 && l.visible && l.inside), `${name}: alle 5 Beschriftungen der Tab-Leiste sichtbar (${g.labels.map((l) => l.t).join(', ')})`);
+    ok(g.noPageScroll && g.bodyOx === 'hidden' && g.viewOx === 'hidden', `${name}: Seite nicht seitlich/als Ganzes verschiebbar (overflow-x hidden)`);
+    ok(g.wide.length === 0, `${name}: kein Element ragt über den Bildschirmrand` + (g.wide.length ? ': ' + g.wide.join(', ') : ''));
     ok(!g.overflowX, `${name}: kein seitliches Überlaufen`);
     // Ende der Seite: letztes Element nicht von der Leiste verdeckt
     const last = await page.evaluate(async () => {
