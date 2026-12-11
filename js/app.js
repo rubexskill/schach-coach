@@ -6,12 +6,14 @@ import { syncGames } from './chesscom.js';
 import { runQueue } from './queue.js';
 import { renderGames } from './views/games.js';
 import { renderPuzzles } from './views/puzzles.js';
+import { renderTrophies, unseenTrophyCount } from './views/trophies.js';
 import { renderProgress } from './views/progress.js';
 import { renderSettings } from './views/settings.js';
 
 const TABS = [
   { id: 'games', label: 'Partien', icon: ICON.games, render: renderGames },
   { id: 'puzzles', label: 'Rätsel', icon: ICON.puzzle, render: renderPuzzles },
+  { id: 'trophies', label: 'Trophäen', icon: ICON.trophy, render: renderTrophies },
   { id: 'progress', label: 'Fortschritt', icon: ICON.chart, render: renderProgress },
   { id: 'more', label: 'Mehr', icon: ICON.more, render: renderSettings },
 ];
@@ -44,9 +46,13 @@ export const rerender = async () => { const v = $('#view'); const top = v.scroll
 async function updateBadge() {
   const puzzles = await db.getAll('puzzles');
   const due = puzzles.filter((p) => p.streak < 3 && p.due <= Date.now()).length;
-  const btn = $('#tabs button[data-tab=puzzles]');
-  btn.querySelector('.dot')?.remove();
-  if (due) btn.append(h('span', { class: 'dot' }, due > 99 ? '99+' : due));
+  const mark = (tab, n, cls = '') => {
+    const btn = $(`#tabs button[data-tab=${tab}]`);
+    btn.querySelector('.dot')?.remove();
+    if (n) btn.append(h('span', { class: 'dot ' + cls }, n > 99 ? '99+' : n));
+  };
+  mark('puzzles', due);
+  mark('trophies', await unseenTrophyCount(), 'gold');
 }
 
 function buildTabs() {
@@ -81,6 +87,8 @@ function setupStatus() {
   bus.on('sync', (s) => { sync = s; draw(); });
   bus.on('progress', (p) => { prog = p; draw(); if (!p.running) updateBadge(); });
   bus.on('puzzles-changed', updateBadge);
+  bus.on('trophies-seen', updateBadge);
+  bus.on('games-changed', updateBadge);
 }
 
 let syncing = false;

@@ -224,3 +224,24 @@ export async function buildPuzzles(game, parsed, analysis, engine, { depth = 12,
   }
   return puzzles;
 }
+
+/**
+ * Trophäen eines Spielers aus einer fertigen Analyse.
+ * - brilliant: wie in der Zugbewertung (Opfer, bester Zug, steht danach gut)
+ * - great ("Großartig"): bester Zug, bei dem man vorher höchstens leicht besser stand (≤ 55 %)
+ *   und die Stellung danach deutlich besser bewertet wird (+10 Prozentpunkte). Das ist oft ein
+ *   Zug, dessen Stärke man auf den ersten Blick nicht sieht (Taktik, Gegenangriff).
+ * Der Partiebeginn ist immer die Grundstellung, daher zieht Weiß bei geraden Indizes.
+ */
+export function findTrophies(analysis, color) {
+  const out = [];
+  analysis.moves.forEach((m, i) => {
+    if ((i % 2 === 0 ? 'w' : 'b') !== color) return;
+    if (m.cls === 'brilliant') { out.push({ ply: i + 1, type: 'brilliant' }); return; }
+    if (m.cls !== 'best') return;
+    const wb = winPct(analysis.evals[i].s); const wa = winPct(analysis.evals[i + 1].s);
+    const before = color === 'w' ? wb : 100 - wb; const after = color === 'w' ? wa : 100 - wa;
+    if (before <= 55 && after - before >= 10) out.push({ ply: i + 1, type: 'great' });
+  });
+  return out;
+}

@@ -33,6 +33,7 @@ Tipps: Die Analyse läuft nur, solange die App offen und der Bildschirm an ist (
   - **Verteidigung:** Der Gegner hat etwas gedroht. Das wird mit einem „Gegner am Zug“-Test erkannt. Erkenne die Drohung und wehre sie ab. Ein Hinweis zeigt die Drohung.
   - Gleichwertige Züge zählen auch als richtig (Stockfish prüft die drei besten Züge).
   - **Wiederholung:** Falsch gelöste Rätsel kommen nach 10 Minuten wieder. Wer ein Rätsel dreimal in Folge sauber löst (ohne Hinweis, beim ersten Versuch, nach 1 Tag und 3 Tagen), hat es „sicher gelöst“.
+- **Trophäen:** alle deine **brillanten Züge** aus analysierten Partien, neueste zuerst, mit Mini-Brett, Pfeil, Datum, Gegner, Spielart und Zugnummer. Antippen öffnet die Partie genau an dieser Stelle. Neue Trophäen werden beim ersten Anschauen animiert. Optional zeigt ein Schalter auch **„Großartige“ Züge** (bester Zug, nach dem die Stellung deutlich besser bewertet wird, vorher höchstens leicht besser) – das ist eine einfache Faustregel, keine echte „Einzigzug“-Erkennung.
 - **Fortschritt:** Elo-Verlauf je Spielart, Häufigkeit der Zugarten (Brillant … Patzer), Fehler nach Spielphase, „Chance verpasst“ gegen „Drohung übersehen“.
 - **„Stellung an Claude schicken“:** kopiert Stellung (FEN), Züge und die Stockfish-Bewertung als Text. Den fügst du in einen Claude-Chat ein und stellst deine Frage. In der App ist keine KI eingebaut, deshalb entstehen keine Kosten.
 
@@ -59,7 +60,7 @@ js/chesscom.js                            chess.com-API, Partien normalisieren
 js/analysis.js                            Gewinnchance, Zugbewertung, Rätsel (ohne Browser testbar)
 js/engine.js, js/queue.js                 Stockfish im Worker, Hintergrund-Warteschlange
 js/board.js                               Brett mit Animationen
-js/views/*                                Partien, Partie, Rätsel, Fortschritt, Einstellungen
+js/views/*                                Partien, Partie, Rätsel, Trophäen, Fortschritt, Einstellungen
 js/share.js                               „An Claude schicken“
 vendor/                                   Stockfish.js 19 (lite, single-thread), chess.js, Figuren
 tests/                                    Tests (siehe unten)

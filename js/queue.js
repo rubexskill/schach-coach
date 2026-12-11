@@ -2,7 +2,7 @@
 import { db, getSettings, evalCache } from './db.js';
 import { engine } from './engine.js';
 import { parseGame } from './chesscom.js';
-import { analyzeGame, buildPuzzles } from './analysis.js';
+import { analyzeGame, buildPuzzles, findTrophies } from './analysis.js';
 import { bus } from './util.js';
 
 let running = false;
@@ -42,7 +42,7 @@ export async function analyzeOne(game, { onProgress } = {}) {
     if (m.cls === 'mistake' || m.cls === 'blunder') phases[m.ph].bad++;
   });
   const done = {
-    ...game, status: 'done', phases,
+    ...game, status: 'done', phases, trophies: findTrophies(analysis, me),
     accMe: analysis.acc[me], accOpp: analysis.acc[me === 'w' ? 'b' : 'w'],
     counts: analysis.counts[me], plies: parsed.moves.length, error: null,
   };

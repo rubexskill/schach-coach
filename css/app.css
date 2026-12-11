@@ -28,6 +28,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 #tabs button svg { width: 26px; height: 26px; fill: currentColor; transition: transform .2s; }
 #tabs button.active { color: var(--green); }
 #tabs button.active svg { transform: translateY(-1px) scale(1.08); }
+#tabs button .dot.gold { background: #f1c232; color: #3b2d00; }
 #tabs button .dot { position: absolute; top: 7px; left: calc(50% + 8px); min-width: 17px; height: 17px; border-radius: 9px; background: var(--c-blunder); color: #fff; font-size: 11px; line-height: 17px; text-align: center; padding: 0 4px; }
 
 /* Statusleiste (Laden/Analyse) */
@@ -208,3 +209,35 @@ input[type=text], select { width: 100%; height: 46px; border-radius: 10px; borde
 .sheet-copy .box { background: var(--card); border-radius: 18px 18px 0 0; padding: 14px 14px calc(16px + var(--safe-b)); }
 .sheet-copy textarea { width: 100%; height: 38vh; background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 13px/1.4 ui-monospace, Menlo, monospace; user-select: text; -webkit-user-select: text; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* Trophäen */
+.trophy-head { margin-bottom: 12px; }
+.trophy-count b { font-size: 44px; letter-spacing: -1px; color: var(--c-brilliant); }
+.trophy-count span { font-size: 20px; font-weight: 700; }
+.switch { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: center; background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch .sw-ui { grid-row: 1 / 3; width: 46px; height: 28px; border-radius: 14px; background: #4a4743; position: relative; transition: background .2s; }
+.switch .sw-ui::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.switch input:checked + .sw-ui { background: var(--green); }
+.switch input:checked + .sw-ui::after { transform: translateX(18px); }
+.switch input:focus-visible + .sw-ui { outline: 2px solid var(--green); outline-offset: 2px; }
+.switch small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.trophy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trophy { text-align: left; background: var(--card); border-radius: 14px; padding: 8px; position: relative; transition: transform .1s; display: block; width: 100%; }
+.trophy:active { transform: scale(.97); }
+.trophy .mini { position: relative; }
+.trophy .mini .board { box-shadow: none; border-radius: 6px; pointer-events: none; }
+.trophy .tbadge { position: absolute; left: 6px; top: 6px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; display: grid; place-items: center; font-weight: 900; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px #0007; z-index: 12; }
+.trophy .tbadge.brilliant { background: var(--c-brilliant); } .trophy .tbadge.great { background: #5aa7e0; }
+.trophy .tinfo { padding: 8px 4px 2px; display: flex; flex-direction: column; gap: 1px; }
+.trophy .tinfo b { font-size: 17px; }
+.trophy .tinfo span { font-size: 13px; font-weight: 700; color: var(--c-brilliant); }
+.trophy.great .tinfo span { color: #5aa7e0; }
+.trophy .tinfo small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trophy .newtag { position: absolute; right: 6px; top: 6px; background: #f1c232; color: #3b2d00; font-size: 11px; font-weight: 900; padding: 3px 8px; border-radius: 10px; z-index: 12; animation: newPulse 1.2s ease-in-out 3; }
+.trophy.new { animation: trophyIn .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+.trophy.new::before { content: ""; position: absolute; inset: -2px; border-radius: 16px; pointer-events: none; z-index: 13; box-shadow: 0 0 0 2px var(--c-brilliant), 0 0 22px 2px rgba(27, 181, 171, .65); animation: glow 1.6s ease-out 1 both; }
+.trophy.new.great::before { box-shadow: 0 0 0 2px #5aa7e0, 0 0 22px 2px rgba(90, 167, 224, .65); }
+@keyframes trophyIn { 0% { opacity: 0; transform: scale(.7) rotate(-4deg); } 60% { opacity: 1; transform: scale(1.06) rotate(1deg); } 100% { transform: none; } }
+@keyframes glow { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes newPulse { 50% { transform: scale(1.15); } }
