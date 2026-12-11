@@ -83,7 +83,7 @@ export function parseGame(pgn) {
   const chess = new Chess();
   chess.loadPgn(pgn);
   const hist = chess.history({ verbose: true });
-  const fens = [new Chess().fen()];
+  const fens = [chess.header().FEN || new Chess().fen()];
   const moves = hist.map((m) => {
     fens.push(m.after);
     return { san: m.san, uci: m.from + m.to + (m.promotion || ''), from: m.from, to: m.to, color: m.color, piece: m.piece, captured: m.captured || null, promotion: m.promotion || null };

@@ -55,6 +55,7 @@ ok(after.done === 11 && after.error === 0, 'Nach dem Neustart wurden alle 11 Par
 const go = await page.evaluate(() => window.__go);
 const dup = go.filter((g) => g.mpv === 1 && g.fen && cacheKeys.has(`${fen4(g.fen)}|12`));
 ok(dup.length === 0, `Keine bereits gerechnete Stellung erneut analysiert (${go.length} Engine-Aufrufe, davon doppelt: ${dup.length})`);
+await page.waitForSelector('#status', { state: 'hidden', timeout: 15000 }).catch(() => {});
 ok(!(await page.locator('#status').isVisible()), 'Statusleiste verschwindet, wenn alles fertig ist');
 
 section('3. Pakete zu 10 und Engine-Neustart zwischendurch');
@@ -129,7 +130,7 @@ await page.reload();
 await page.waitForFunction(() => [...document.querySelectorAll('.game .acc')].every((e) => !e.textContent.startsWith('99')) && document.querySelectorAll('.game .acc').length === 11, null, { timeout: 20000 });
 const g1b = (await dbAll(page, 'games')).find((g) => g.id === g0.id);
 ok(Math.abs(g1b.accMe - accNew) < 0.11, `Alte Werte (99 %) wurden neu berechnet: ${g1b.accMe} % (vorher ${accNew} %)`);
-ok((await dbAll(page, 'analyses')).every((a) => a.v === 2), 'Alle Analysen tragen die neue Formel-Version');
+ok((await dbAll(page, 'analyses')).every((a) => a.v === 3), 'Alle Analysen tragen die neue Formel-Version');
 ok((await page.evaluate(() => window.__go.length)) === 0, 'Dabei lief die Engine nicht');
 const accs = (await dbAll(page, 'games')).map((g) => g.accMe);
 console.log(`   Genauigkeit der Test-Partien: Ø ${(accs.reduce((a, b) => a + b, 0) / accs.length).toFixed(1)} %, Spanne ${Math.min(...accs).toFixed(0)}–${Math.max(...accs).toFixed(0)} %`);

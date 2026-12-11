@@ -57,8 +57,8 @@ export function explainBrilliant({ fens, moves, analysis, i, mine = true }) {
   }
   if (mate) parts.push(`Die Variante endet mit Matt in ${mate}.`);
   else if (endDeficit <= 0) parts.push(`Am Ende der Variante ${mine ? 'hast du' : 'hat dein Gegner'} das Material zurück${endDeficit < 0 ? ` und sogar ${pts(-endDeficit)} mehr` : ''}.`);
-  else parts.push(`Das Material ${mine ? 'bekommst du' : 'bekommt er'} in dieser Variante nicht gleich zurück (${pts(endDeficit)} im Minus), aber die Stellung ist dafür sehr stark.`);
-  parts.push(`Die Gewinnchance ${mine ? 'für dich' : 'für ihn'} ${after >= before ? 'steigt' : 'ändert sich'} von ${before} % auf ${after} %.`);
+  else parts.push(`Das Material ${mine ? 'bekommst du' : 'bekommt er'} in dieser Variante nicht gleich zurück (${pts(endDeficit)} im Minus), aber dafür ist die Stellung ${after >= 80 ? 'sehr stark' : after >= 65 ? 'klar besser' : 'etwas besser'}.`);
+  parts.push(Math.abs(after - before) < 2 ? `Die Gewinnchance ${mine ? 'für dich' : 'für ihn'} bleibt bei ${after} %.` : `Die Gewinnchance ${mine ? 'für dich' : 'für ihn'} ${after > before ? 'steigt' : 'sinkt'} von ${before} % auf ${after} %.`);
 
   const short = `${NAME_NOM[piece]} geopfert (${square}), ${mate ? `Matt in ${mate}` : endDeficit <= 0 ? 'Material kommt zurück' : 'starker Angriff'}`;
   return { text: parts.join(' '), short, piece, pieceName: NAME_NOM[piece], square, line, sans: steps.map((s) => s.san), accepted, deficit, endDeficit, before, after, mate };

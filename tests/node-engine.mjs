@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { normFen } from '../js/analysis.js';
 
 const FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../vendor/stockfish-19-lite-single.js');
 
@@ -26,11 +27,11 @@ export class NodeEngine {
     const run = async () => {
       const lines = {};
       this.send(`setoption name MultiPV value ${multipv}`);
-      this.send(`position fen ${fen}`);
+      this.send(`position fen ${normFen(fen)}`);
       this.send(`go depth ${depth}`);
       await this.until((l) => l.startsWith('bestmove'), (l) => {
-        const m = l.match(/^info .*?depth (\d+).*? multipv (\d+) score (cp|mate) (-?\d+)(?: (?:lower|upper)bound)?.*? pv (.*)$/);
-        if (m) lines[m[2]] = { [m[3]]: +m[4], pv: m[5].split(' ') };
+        const m = l.match(/^info .*?depth (\d+).*? multipv (\d+) score (cp|mate) (-?\d+)( (?:lower|upper)bound)?.*? pv (.*)$/);
+        if (m && (!m[5] || !lines[m[2]])) lines[m[2]] = { [m[3]]: +m[4], pv: m[6].split(' ') };
       });
       return Object.keys(lines).sort().map((k) => ({ cp: lines[k].cp ?? null, mate: lines[k].mate ?? null, pv: lines[k].pv }));
     };

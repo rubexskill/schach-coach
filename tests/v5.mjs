@@ -101,10 +101,41 @@ const badge2 = await page.locator('#tabs button[data-tab=puzzles] .dot').innerTe
 ok(+badge2 < badge, `Zähler sinkt nach erledigten Rätseln (${badge} → ${badge2})`);
 ok((await page.evaluate(() => document.querySelector('#overlay').hidden)), 'Runde geschlossen');
 
+console.log('\n2b. Neu-Klassifizierung alter Analysen (Version 2 → 3)');
+{
+  const gs = await dbAll('games'); const base = gs.find((g) => g.status === 'done');
+  const pgn = '[SetUp "1"]\n[FEN "8/8/8/8/8/6K1/R7/4k3 w - - 98 100"]\n\n1. Re2+ Kxe2 1/2-1/2';
+  const fake = { ...base, id: 'fake-kr', pgn, color: 'w', status: 'done', trophies: [{ ply: 1, type: 'brilliant' }], end: base.end + 1 };
+  const evals = [{ s: 0, m: null, b: 'a2e2', pv: ['a2e2'] }, { s: 0, m: null, b: 'e1e2', pv: ['e1e2'] }, { s: 0, m: null, b: null, pv: [] }];
+  const oldA = { id: 'fake-kr', v: 2, depth: 12, evals, moves: [{ cls: 'brilliant', loss: 0, acc: 100, ph: 2 }, { cls: 'best', loss: 0, acc: 100, ph: 2 }], counts: { w: { brilliant: 1 }, b: {} }, acc: { w: 100, b: 100 } };
+  await page.evaluate(([f, a]) => new Promise((res) => { const r = indexedDB.open('schach-coach'); r.onsuccess = () => { const t = r.result.transaction(['games', 'analyses'], 'readwrite'); t.objectStore('games').put(f); t.objectStore('analyses').put(a); t.oncomplete = res; }; }), [fake, oldA]);
+  // eine normale Partie: alte Version, erfundene Brillant-Markierung muss verschwinden
+  const norm = gs.find((g) => g.status === 'done' && g.id !== 'fake-kr');
+  await page.evaluate((id) => { window.__norm = id; }, norm.id);
+  await dbMod('analyses', (all, st) => { const a = all.find((x) => x.id === window.__norm); a.v = 2; a.moves[3].cls = 'brilliant'; st.put(a); });
+  await page.reload();
+  const t0 = Date.now(); let doneFake = null;
+  while (Date.now() - t0 < 60000) { doneFake = (await dbAll('analyses')).find((a) => a.id === 'fake-kr' && a.v === 3); if (doneFake) break; await page.waitForTimeout(500); }
+  ok(!!doneFake, 'Partie mit hohem Halbzugzähler wurde automatisch neu analysiert (v3)');
+  ok(doneFake && doneFake.moves[0].cls === 'blunder', `Te2+ ist jetzt „${doneFake?.moves[0].cls}“ statt „brillant“`);
+  const gf = (await dbAll('games')).find((g) => g.id === 'fake-kr');
+  ok(gf && gf.status === 'done' && (gf.trophies || []).length === 0, 'Trophäe der falschen Brillant-Markierung ist weg');
+  const an2 = (await dbAll('analyses')).find((a) => a.id === norm.id);
+  ok(an2.v === 3 && an2.moves[3].cls !== 'brilliant', 'Normale Partie: ohne Engine neu klassifiziert, falsche Markierung entfernt');
+  const stalePz = (await dbAll('puzzles')).filter((p) => p.gameId === 'fake-kr' && p.myCls !== 'blunder' && p.myCls !== 'mistake');
+  ok(stalePz.length === 0, 'Keine Rätsel aus nicht mehr gültigen Fehlern');
+}
+
 console.log('\n3. Layout-Testseite');
 await page.locator('#tabs button[data-tab=more]').click(); await page.waitForSelector('#btn-layout-test');
 await page.locator('#btn-layout-test').click(); await page.waitForSelector('#layout-test');
 ok((await page.locator('.lt-row').count()) >= 8, 'Testseite zeigt gemessene Werte');
+ok((await page.locator('#layout-test').innerText()).includes('Gerüst-Variante'), 'Testseite zeigt die aktive Gerüst-Variante');
+const safeTxt = await page.locator('.lt-row', { hasText: 'Safe-Area' }).innerText();
+ok(!/:\s*\/\s*$/.test(safeTxt.replace(/\n/g, ': ')) && /px/.test(safeTxt), 'Safe-Area-Zeile ist nicht leer: ' + safeTxt.replace(/\n/g, ' '));
+await page.locator('[data-layout="classic"]').click();
+ok((await page.evaluate(() => document.documentElement.dataset.layout)) === 'classic', 'Umschalten auf klassisches Gerüst funktioniert');
+await page.locator('[data-layout="lvh"]').click();
 await page.locator('#lt-close').click();
 ok((await page.locator('#layout-test').count()) === 0, 'Testseite lässt sich schließen');
 ok(L.logs.filter((l) => !l.includes('Service Worker')).length === 0, 'keine Konsolenfehler' + L.logs.filter((l) => !l.includes('Service Worker')).slice(0, 2).join(' | '));

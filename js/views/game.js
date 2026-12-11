@@ -11,7 +11,7 @@ import { analyzeOne } from '../queue.js';
 import { explainBrilliant, buildBrilliantText } from '../explain.js';
 
 const BAD = new Set(['inaccuracy', 'mistake', 'blunder']);
-const NO_ARROW = new Set(['best', 'brilliant']);
+const NO_ARROW = new Set(['best', 'brilliant', 'forced']);
 const fmtPct = (v) => (v == null ? '–' : Math.round(v) + ' %');
 const fmtClock = (s) => { if (s == null) return ''; const m = Math.floor(s / 60); const sec = Math.floor(s % 60); return `${m}:${String(sec).padStart(2, '0')}`; };
 
@@ -203,6 +203,7 @@ export async function openGame(id, { ply: startPly = null } = {}) {
     const bestSan = bestUci && BAD.has(a.cls) ? lineToSan(parsed.fens[i], [bestUci], 1)[0] : null;
     const pct = Math.round(a.loss);
     const text = {
+      forced: 'Das war der einzige legale Zug – er wird nicht bewertet.',
       brilliant: `${who[0]} ${who[1]} hier ein starkes Opfer gespielt – und es lohnt sich!`,
       best: 'Das ist der beste Zug in dieser Stellung.',
       good: 'Ein guter Zug, fast so gut wie der beste.',
@@ -218,6 +219,7 @@ export async function openGame(id, { ply: startPly = null } = {}) {
         h('b', {}, `${moveNo} ${san(mv.san)} · ${CLASS_LABEL[a.cls]}`),
         h('p', {}, text),
         hadMate ? h('p', {}, h('strong', {}, `Hier gab es Matt in ${Math.abs(before.m)}!`)) : null,
+        a.missed ? h('p', {}, h('strong', {}, 'Verpasster Gewinn:'), ' Die Stellung war vorher klar gewonnen.') : null,
         bestSan ? h('p', {}, 'Besser war: ', h('strong', {}, san(bestSan)), ` (Bewertung danach ${fmtEval(analysis.evals[i])})`) : null,
         h('p', {}, `Stellung jetzt: ${fmtEval(analysis.evals[st.ply])}`))));
     if (a.cls === 'brilliant') info.append(brilliantBox(i, mine));

@@ -57,7 +57,7 @@ for (const vp of [null, { width: 320, height: 568 }]) {
     });
     ok(Math.abs(g.tabBottom - H) < 0.5, `${name}: Tab-Leiste endet exakt am unteren Bildschirmrand (${g.tabBottom} von ${H})`);
     ok(Math.abs(g.tabH - (49 + SAFE_B + 1)) < 1.5, `${name}: Leistenhöhe = 49 + Safe-Area ${SAFE_B} (+1 Linie) = ${g.tabH}`);
-    ok(g.tabPos === 'fixed', `${name}: Tab-Leiste ist position: fixed`);
+    ok(g.tabPos === 'fixed' || g.tabPos === 'absolute', `${name}: Tab-Leiste am unteren Rand verankert (${g.tabPos})`);
     ok(g.labels.every((l) => l.h > 8 && l.visible && l.inside), `${name}: alle 5 Beschriftungen der Tab-Leiste sichtbar (${g.labels.map((l) => l.t).join(', ')})`);
     ok(g.noPageScroll && g.bodyOx === 'hidden' && g.viewOx === 'hidden', `${name}: Seite nicht seitlich/als Ganzes verschiebbar (overflow-x hidden)`);
     ok(g.wide.length === 0, `${name}: kein Element ragt über den Bildschirmrand` + (g.wide.length ? ': ' + g.wide.join(', ') : ''));

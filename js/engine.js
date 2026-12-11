@@ -1,4 +1,5 @@
 // Stockfish (WebAssembly) im Web-Worker – läuft komplett lokal auf dem Gerät.
+import { normFen } from './analysis.js';
 const ENGINE_URL = 'vendor/stockfish-19-lite-single.js';
 
 export class EngineError extends Error { constructor(m) { super(m); this.name = 'EngineError'; } }
@@ -59,11 +60,11 @@ export class Engine {
       await this.init();
       const lines = {};
       this._send(`setoption name MultiPV value ${multipv}`);
-      this._send(`position fen ${fen}`);
+      this._send(`position fen ${normFen(fen)}`); // Halbzugzähler 0: keine 50-Züge-Remisbewertung
       this._send(`go depth ${depth}`);
       await this._until((l) => l.startsWith('bestmove'), this.timeout, (l) => {
-        const m = l.match(/^info .*?depth (\d+).*? multipv (\d+) score (cp|mate) (-?\d+)(?: (?:lower|upper)bound)?.*? pv (.*)$/);
-        if (m) lines[m[2]] = { [m[3]]: +m[4], pv: m[5].split(' ') };
+        const m = l.match(/^info .*?depth (\d+).*? multipv (\d+) score (cp|mate) (-?\d+)( (?:lower|upper)bound)?.*? pv (.*)$/);
+        if (m && (!m[5] || !lines[m[2]])) lines[m[2]] = { [m[3]]: +m[4], pv: m[6].split(' ') }; // Grenzwert-Zeilen nur, wenn es noch keine genaue gibt
       });
       return Object.keys(lines).sort().map((k) => ({ cp: lines[k].cp ?? null, mate: lines[k].mate ?? null, pv: lines[k].pv }));
     };

@@ -22,8 +22,8 @@ const n = parsed.moves.length;
 // Bewertungen: bis zum 6. Zug ausgeglichen, Nxf7 ist bester Zug, danach leichter Vorteil für Weiß
 const evals = Array.from({ length: n + 1 }, () => ev(20, 'a1a2'));
 evals[10] = ev(30, 'g5f7', ['g5f7', 'e8f7', 'd1f3']);
-evals[11] = ev(90, 'e8f7', ['e8f7', 'd1f3', 'f7e6', 'b1c3']);
-evals[12] = ev(95, 'd1f3', ['d1f3']);
+evals[11] = ev(150, 'e8f7', ['e8f7', 'd1f3', 'f7e6', 'b1c3']);
+evals[12] = ev(160, 'd1f3', ['d1f3']);
 let r = summarize(parsed, evals);
 ok(r.moves[10].cls === 'brilliant', `Nxf7 (Opfer, bester Zug, steht danach gut) = brillant (war: ${r.moves[10].cls})`);
 

@@ -46,7 +46,9 @@ export async function analyzeOne(game, { onProgress } = {}) {
   const old = new Map((await db.getAll('puzzles')).filter((p) => p.gameId === game.id).map((p) => [p.id, p]));
   const keep = (p) => { const o = old.get(p.id); return o ? { ...p, box: o.box, due: o.due, streak: o.streak, attempts: o.attempts, solved: o.solved, last: o.last } : p; };
   const done = gameSummary(game, parsed, analysis);
-  await db.multiPut({ analyses: [analysis], puzzles: puzzles.map(keep), games: [done] });
+  const fresh = new Set(puzzles.map((p) => p.id));
+  const stale = [...old.keys()].filter((id) => !fresh.has(id)); // Rätsel, die nach der neuen Bewertung keine Fehler mehr sind
+  await db.multiPut({ analyses: [analysis], puzzles: puzzles.map(keep), games: [done] }, { puzzles: stale });
   return done;
 }
 
@@ -136,22 +138,28 @@ export async function enqueue(filterFn = (g) => g.status === 'skipped' || g.stat
  * Die Stellungsbewertungen sind gespeichert, daraus werden Genauigkeit, Zähler und Trophäen neu abgeleitet.
  */
 export async function migrateAnalyses() {
-  let changed = 0;
+  let changed = 0; let requeued = 0;
   const games = (await db.getAll('games')).filter((g) => g.status === 'done');
+  const allPuzzles = await db.getAll('puzzles');
   for (const g of games) {
     const a = await db.get('analyses', g.id);
     if (!a || (a.v || 1) >= ACCURACY_VERSION) continue;
     try {
       const parsed = parseGame(g.pgn);
+      // Lange Partien ohne Bauernzug/Schlag: Die alten Bewertungen wurden mit dem 50-Züge-Zähler gerechnet
+      // (Stockfish sieht dann Remis) – diese Partien werden neu analysiert, alle anderen nur neu klassifiziert.
+      const maxClock = Math.max(0, ...parsed.fens.map((f) => parseInt(f.split(' ')[4], 10) || 0));
+      if (maxClock >= 40) { await db.put('games', { ...g, status: 'queued' }); requeued++; continue; }
       const sum = summarize(parsed, a.evals);
       const analysis = { ...a, ...sum, v: ACCURACY_VERSION };
-      await db.multiPut({ analyses: [analysis], games: [gameSummary(g, parsed, analysis)] });
+      const stale = allPuzzles.filter((p) => p.gameId === g.id && !['mistake', 'blunder'].includes(analysis.moves[p.ply]?.cls)).map((p) => p.id);
+      await db.multiPut({ analyses: [analysis], games: [gameSummary(g, parsed, analysis)] }, { puzzles: stale });
       changed++;
     } catch (e) { console.warn('Neuberechnung übersprungen', g.id, e); }
     if (changed % 20 === 0) await sleep(0);
   }
-  if (changed) bus.emit('games-changed');
-  return changed;
+  if (changed || requeued) { await loadProgress(); bus.emit('games-changed'); bus.emit('puzzles-changed'); }
+  return changed + requeued;
 }
 
 // Hintergrund/Bildschirmsperre: sauber anhalten und danach von selbst weitermachen

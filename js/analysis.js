@@ -3,20 +3,25 @@
 // (Werte aus Sicht des Spielers, der am Zug ist – so wie Stockfish sie liefert.)
 import { Chess } from '../vendor/chess.js';
 
-/** Version der Auswertung (Genauigkeits-Formel). Ältere gespeicherte Analysen werden ohne Engine neu berechnet. */
-export const ACCURACY_VERSION = 2;
+/**
+ * Version der Auswertung (Formeln + Zugklassifizierung). Ältere gespeicherte Analysen werden neu klassifiziert
+ * (ohne Engine, aus den gespeicherten Bewertungen). 3 = strenge Brillant-Regeln, erzwungene Züge, Halbzugzähler auf 0.
+ */
+export const ACCURACY_VERSION = 3;
 
 export const CLASSES = ['brilliant', 'best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 export const CLASS_LABEL = {
-  brilliant: 'Brillant', best: 'Bester Zug', good: 'Gut',
+  forced: 'Erzwungen', brilliant: 'Brillant', best: 'Bester Zug', good: 'Gut',
   inaccuracy: 'Ungenauigkeit', mistake: 'Fehler', blunder: 'Patzer',
 };
-export const CLASS_SYMBOL = { brilliant: '!!', best: '★', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??' };
+export const CLASS_SYMBOL = { forced: '→', brilliant: '!!', best: '★', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??' };
 
 /** Gewinnchance in Prozent (0–100) aus Centipawns, Sicht des Spielers mit dem Wert */
 export const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 
 const MATE = 10000;
+/** Stellung für die Engine: Halbzugzähler auf 0 (sonst bewertet Stockfish lange Partien nach der 50-Züge-Regel als Remis) */
+export const normFen = (fen) => fen.split(' ').slice(0, 4).join(' ') + ' 0 1';
 const fen4 = (fen) => fen.split(' ').slice(0, 4).join(' ');
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
@@ -80,7 +85,7 @@ export async function evaluatePositions(parsed, engine, { depth = 12, cache, onP
       else if (f.isDraw() || f.isStalemate()) ev = { s: 0, m: null, b: null, pv: [] };
     }
     if (!ev) {
-      const key = `${fen4(fen)}|${depth}`;
+      const key = `${fen4(fen)}|${depth}|c0`;
       let line = cache ? await cache.get(key) : undefined;
       if (!line) {
         const res = await engine.analyze(fen, { depth, multipv: 1 });
@@ -110,7 +115,7 @@ export function moveAccuracy(before, after) {
 }
 
 /** evals: Bewertungen aller Stellungen (Weiß-Sicht). Liefert Zug-Werte und Spiel-Genauigkeit je Farbe. */
-export function gameAccuracy(evals) {
+export function gameAccuracy(evals, skip = new Set()) {
   const n = evals.length - 1;
   const wins = evals.map((e) => winAcc(e.s));
   const ws = clampN(Math.floor(n / 10), 2, 8);
@@ -124,7 +129,7 @@ export function gameAccuracy(evals) {
     const after = color === 'w' ? wins[i + 1] : 100 - wins[i + 1];
     const a = moveAccuracy(before, after);
     per.push(a);
-    byColor[color].push([a, weights[i] ?? 0.5]);
+    if (!skip.has(i)) byColor[color].push([a, weights[i] ?? 0.5]);
   }
   const mean = (xs) => {
     if (!xs.length) return null;
@@ -136,20 +141,30 @@ export function gameAccuracy(evals) {
   return { per, w: mean(byColor.w), b: mean(byColor.b) };
 }
 
+/** Hat der Spieler in dieser Stellung nur einen einzigen legalen Zug? */
+const isForced = (fen) => { try { return new Chess(fen).moves().length === 1; } catch { return false; } };
+
 /** Zugbewertungen, Genauigkeit usw. aus den Stellungsbewertungen */
 export function summarize(parsed, evals) {
   const { fens, moves } = parsed;
   const out = [];
   const counts = { w: Object.fromEntries(CLASSES.map((c) => [c, 0])), b: Object.fromEntries(CLASSES.map((c) => [c, 0])) };
-  const ga = gameAccuracy(evals);
+  const forced = new Set(moves.map((_, i) => i).filter((i) => isForced(fens[i])));
+  const ga = gameAccuracy(evals, forced);
   moves.forEach((mv, i) => {
     const color = mv.color; // 'w' | 'b'
     const before = evals[i]; const after = evals[i + 1];
     const wb = whiteWin(before); const wa = whiteWin(after);
     const moverBefore = color === 'w' ? wb : 100 - wb;
     const moverAfter = color === 'w' ? wa : 100 - wa;
-    const isBest = before.b && mv.uci === before.b;
-    let loss = isBest ? 0 : Math.max(0, moverBefore - moverAfter);
+    const isBest = !!(before.b && mv.uci === before.b);
+    const loss = isBest ? 0 : Math.max(0, moverBefore - moverAfter);
+    const pc = pieceCount(fens[i + 1]);
+    const ph = i < 20 && pc >= 12 ? 0 : pc <= 6 ? 2 : 1; // 0 Eröffnung, 1 Mittelspiel, 2 Endspiel
+    if (forced.has(i)) { // einziger legaler Zug: wird nicht bewertet
+      out.push({ cls: 'forced', loss: 0, acc: +ga.per[i].toFixed(1), ph });
+      return;
+    }
     let cls;
     if (isBest || loss <= 1) cls = 'best';
     else if (loss <= 5) cls = 'good';
@@ -157,10 +172,10 @@ export function summarize(parsed, evals) {
     else if (loss <= 20) cls = 'mistake';
     else cls = 'blunder';
     if (cls === 'best' && isBrilliant(parsed, i, evals, moverBefore, moverAfter)) cls = 'brilliant';
-    const acc = ga.per[i];
-    const pc = pieceCount(fens[i + 1]);
-    const ph = i < 20 && pc >= 12 ? 0 : pc <= 6 ? 2 : 1; // 0 Eröffnung, 1 Mittelspiel, 2 Endspiel
-    out.push({ cls, loss: +loss.toFixed(1), acc: +acc.toFixed(1), ph });
+    const rec = { cls, loss: +loss.toFixed(1), acc: +ga.per[i].toFixed(1), ph };
+    // verpasster Gewinn: klar gewonnen (≥ 80 %), danach höchstens noch leicht besser (≤ 60 %)
+    if ((cls === 'mistake' || cls === 'blunder') && moverBefore >= 80 && moverAfter <= 60) rec.missed = true;
+    out.push(rec);
     counts[color][cls]++;
   });
   return {
@@ -171,26 +186,40 @@ export function summarize(parsed, evals) {
 }
 
 /**
- * Brillant: bester (oder fast bester) Zug, der Material opfert, aber nicht verliert.
- * Opfer = nach Gegenantwort (und unserer Antwort) bleiben wir mindestens 2 Punkte im Minus
- * (ein reiner Tausch zählt nicht), die Stellung ist aber noch gut und war nicht schon gewonnen.
+ * Brillant (strenger als früher, angelehnt an chess.com/Lichess):
+ *  - bester (oder fast bester) Engine-Zug – das prüft der Aufrufer
+ *  - ein echtes Opfer: der Gegner kann eine Figur (Springer oder mehr) nehmen, und das Material bleibt über
+ *    die ganze berechnete Variante um mindestens 2 Punkte im Minus (kein Tausch, nichts wird gleich zurückgeholt)
+ *  - die Gewinnchance fällt nicht, und die Stellung danach ist klar gut für mich (≥ 60 %, nicht Remis)
+ *  - die Stellung war nicht schon völlig gewonnen (≤ 80 %); Ausnahme: Dame/Turm-Opfer, das zu Matt in höchstens 6 führt
  */
-function isBrilliant(parsed, i, evals, moverBefore, moverAfter) {
-  if (moverBefore > 88 || moverAfter < 48) return false;
+export function isBrilliant(parsed, i, evals, moverBefore, moverAfter) {
   const { fens, moves } = parsed;
   const color = moves[i].color;
-  const pv = evals[i + 1].pv || [];
+  const evA = evals[i + 1];
+  if (moverAfter < 60 || moverAfter < moverBefore - 2) return false;
+  const mateFor = evA.m != null && evA.m !== 0 && (evA.m > 0) === (color === 'w');
+  const mateShort = mateFor && Math.abs(evA.m) <= 6;
+  if (moverBefore > 80 && !mateShort) return false;
+  const line = [moves[i].uci, ...(evA.pv || [])];
   const mine = (m) => (color === 'w' ? m.w - m.b : m.b - m.w);
   const start = mine(material(fens[i]));
-  const deficitAt = (plies) => {
-    if (pv.length < plies) return null;
-    const r = playLine(fens[i + 1], pv, plies);
-    return r.plies === plies ? start - mine(material(r.fen)) : null;
-  };
-  const d2 = deficitAt(2);
-  if (d2 == null || d2 < 2) return false;
-  const d4 = deficitAt(4);
-  return d4 == null || d4 >= 2; // holen wir es gleich zurück, war es nur ein Tausch
+  const c = new Chess(fens[i]);
+  let bigCapture = 0; let bigPiece = 0; let ok = 0; let checkpoints = 0;
+  for (let k = 0; k < line.length; k++) {
+    let m;
+    try { m = c.move({ from: line[k].slice(0, 2), to: line[k].slice(2, 4), promotion: line[k][4] }); } catch { break; }
+    ok++;
+    if (k % 2 === 1 && k <= 3 && m.captured && VAL[m.captured] >= 3) { bigCapture++; bigPiece = Math.max(bigPiece, VAL[m.captured]); }
+    if (k % 2 === 1) { // nach jeder Antwort des Gegners: Material noch mindestens 2 im Minus?
+      checkpoints++;
+      if (start - mine(material(c.fen())) < 2) return false;
+    }
+  }
+  if (!bigCapture || ok < 2) return false;
+  if (checkpoints < 2 && !mateFor) return false; // zu kurze Variante: Opfer nicht belegt
+  if (moverBefore > 80 && bigPiece < 5) return false;
+  return true;
 }
 
 /** Komplette Analyse einer Partie */
@@ -281,10 +310,10 @@ export function findTrophies(analysis, color) {
   analysis.moves.forEach((m, i) => {
     if ((i % 2 === 0 ? 'w' : 'b') !== color) return;
     if (m.cls === 'brilliant') { out.push({ ply: i + 1, type: 'brilliant' }); return; }
-    if (m.cls !== 'best') return;
+    if (m.cls !== 'best') return; // erzwungene Züge (cls 'forced') zählen nicht
     const wb = winPct(analysis.evals[i].s); const wa = winPct(analysis.evals[i + 1].s);
     const before = color === 'w' ? wb : 100 - wb; const after = color === 'w' ? wa : 100 - wa;
-    if (before <= 55 && after - before >= 10) out.push({ ply: i + 1, type: 'great' });
+    if (before <= 55 && after >= 60 && after - before >= 10) out.push({ ply: i + 1, type: 'great' });
   });
   return out;
 }
