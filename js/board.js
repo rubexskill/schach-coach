@@ -20,9 +20,10 @@ function parseFen(fen) {
 }
 
 export class Board {
-  constructor({ orientation = 'w', onTap = null, coords = true } = {}) {
+  constructor({ orientation = 'w', onTap = null, onDragStart = null, coords = true } = {}) {
     this.orientation = orientation;
     this.onTap = onTap;
+    this.onDragStart = onDragStart; // (feld) => true, wenn diese Figur gezogen werden darf
     this.pieces = new Map(); // Feld -> { el, type }
     this.fen = null;
     this.squares = {};
@@ -40,7 +41,7 @@ export class Board {
     }
     this.coords = coords;
     this.layoutSquares();
-    this.el.addEventListener('click', (e) => this._click(e));
+    if (onTap) { this.el.classList.add('interactive'); this._bindPointer(); }
     this.state = { last: null, selected: null, dots: [], check: null, badge: null, arrows: [], hint: null };
   }
 
@@ -159,15 +160,62 @@ export class Board {
     this.arrowLayer.append(g);
   }
 
-  _click(e) {
-    if (!this.onTap) return;
+  /** Feld unter einem Bildschirmpunkt (oder null außerhalb des Bretts) */
+  squareAt(clientX, clientY) {
     const r = this.el.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - r.left) / r.width) * 8);
-    const y = Math.floor(((e.clientY - r.top) / r.height) * 8);
-    if (x < 0 || x > 7 || y < 0 || y > 7) return;
+    const x = Math.floor(((clientX - r.left) / r.width) * 8);
+    const y = Math.floor(((clientY - r.top) / r.height) * 8);
+    if (x < 0 || x > 7 || y < 0 || y > 7) return null;
     const f = this.orientation === 'w' ? x : 7 - x;
     const rank = this.orientation === 'w' ? 7 - y : y;
-    this.onTap(sqName(f, rank));
+    return sqName(f, rank);
+  }
+
+  /**
+   * Antippen (Figur, dann Zielfeld) UND Ziehen mit dem Finger. Alles über Pointer-Events:
+   * keine 300-ms-Verzögerung, gleiche Koordinaten wie das gezeichnete Brett (auch bei gedrehtem Brett).
+   */
+  _bindPointer() {
+    let d = null;
+    const SLOP = 9;
+    const cleanup = () => {
+      if (d?.el) { d.el.classList.remove('dragging'); const sq = d.from; if (this.pieces.get(sq)?.el === d.el) this._place(d.el, sq); }
+      d = null;
+    };
+    this.el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (d) cleanup();
+      const sq = this.squareAt(e.clientX, e.clientY);
+      if (!sq) return;
+      d = { id: e.pointerId, sx: e.clientX, sy: e.clientY, from: sq, drag: false, el: null };
+      try { this.el.setPointerCapture(e.pointerId); } catch {}
+    });
+    this.el.addEventListener('pointermove', (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.drag) {
+        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < SLOP) return;
+        const piece = this.pieces.get(d.from);
+        if (!piece || !(this.onDragStart?.(d.from))) { d.noDrag = true; return; }
+        d.drag = true; d.el = piece.el; piece.el.classList.add('dragging');
+        this.onTap(d.from); // Figur auswählen (zeigt mögliche Felder)
+      }
+      if (d.noDrag) return;
+      const r = this.el.getBoundingClientRect();
+      const tx = (e.clientX - r.left) / (r.width / 8) - 0.5; const ty = (e.clientY - r.top) / (r.height / 8) - 0.5;
+      d.el.style.transform = `translate(${tx * 100}%, ${ty * 100}%)`;
+      e.preventDefault();
+    });
+    const up = (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const st = d; const to = this.squareAt(e.clientX, e.clientY);
+      cleanup();
+      if (e.type === 'pointercancel') return;
+      if (st.drag) { if (to && to !== st.from) this.onTap(to); }
+      else if (to) this.onTap(to);
+    };
+    this.el.addEventListener('pointerup', up);
+    this.el.addEventListener('pointercancel', up);
+    this.el.addEventListener('lostpointercapture', () => { if (d && !d.drag) d = null; });
   }
 
   pieceAt(sq) { return this.pieces.get(sq)?.type || null; }

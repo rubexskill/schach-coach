@@ -3,7 +3,7 @@ import { $, h, bus, clear } from './util.js';
 import { ICON } from './icons.js';
 import { db, getSettings, getMeta } from './db.js';
 import { syncGames } from './chesscom.js';
-import { runQueue, loadProgress, migrateAnalyses, pauseAnalysis, resumeAnalysis } from './queue.js';
+import { runQueue, loadProgress, migrateAnalyses, pauseAnalysis, resumeAnalysis, setHold } from './queue.js';
 import { renderGames } from './views/games.js';
 import { renderPuzzles } from './views/puzzles.js';
 import { openDailyCount } from './daily.js';
@@ -44,7 +44,13 @@ async function renderTab() {
 }
 export const rerender = async () => { const v = $('#view'); const top = v.scrollTop; await renderTab(); v.scrollTop = top; };
 
-async function updateBadge() {
+let badgeTimer = null;
+/** Zähler an den Tabs: höchstens alle 1,5 s neu berechnen (die Analyse meldet nach jeder Partie) */
+function updateBadge() {
+  if (badgeTimer) return;
+  badgeTimer = setTimeout(() => { badgeTimer = null; updateBadgeNow(); }, 1500);
+}
+async function updateBadgeNow() {
   const due = await openDailyCount();
   const mark = (tab, n, cls = '') => {
     const btn = $(`#tabs button[data-tab=${tab}]`);
@@ -75,7 +81,7 @@ function setupStatus() {
     if (showAnalysis) {
       const frac = prog.running && prog.posTotal ? prog.pos / prog.posTotal : 0;
       const pct = prog.total ? ((prog.done + frac) / prog.total) * 100 : 0;
-      const title = prog.paused ? h('span', {}, 'Analyse pausiert') : h('span', {}, h('span', { class: 'spin' }), 'Analysiere …');
+      const title = prog.paused ? h('span', {}, 'Analyse pausiert') : prog.held ? h('span', {}, 'Analyse wartet – du bist gerade beschäftigt') : h('span', {}, h('span', { class: 'spin' }), 'Analysiere …');
       const btn = prog.paused
         ? h('button', { class: 'st-btn', id: 'btn-resume', onclick: () => resumeAnalysis() }, 'Fortsetzen')
         : h('button', { class: 'st-btn', id: 'btn-pause', onclick: () => pauseAnalysis() }, 'Pause');
@@ -115,7 +121,21 @@ window.__syncAndAnalyze = syncAndAnalyze;
 async function boot() {
   buildTabs();
   setupStatus();
-  bus.on('games-changed', () => { if (current === 'games' && !$('#overlay').firstChild) rerender(); });
+  // Partieliste nicht bei jedem Analyse-Fortschritt neu bauen: höchstens alle 5 s und nie, während gescrollt/getippt wird
+  let listTimer = null; let lastTouch = 0;
+  const touched = () => { lastTouch = Date.now(); };
+  $('#view').addEventListener('scroll', touched, { passive: true });
+  $('#view').addEventListener('touchstart', touched, { passive: true });
+  const refreshList = () => {
+    listTimer = null;
+    if (current !== 'games' || $('#overlay').firstChild) return;
+    if (Date.now() - lastTouch < 2000) { listTimer = setTimeout(refreshList, 1500); return; }
+    rerender();
+  };
+  bus.on('games-changed', () => { if (!listTimer && current === 'games') listTimer = setTimeout(refreshList, 5000); });
+  // Solange eine Partie oder ein Rätsel offen ist, ruht die Hintergrund-Analyse (der Hauptthread bleibt flüssig)
+  const ov = $('#overlay');
+  new MutationObserver(() => setHold(!ov.hidden)).observe(ov, { attributes: true, attributeFilter: ['hidden'] });
   bus.on('toast', async (m) => (await import('./util.js')).toast(m, 3500));
   await getSettings();
   renderTab();

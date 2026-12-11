@@ -186,39 +186,51 @@ export function summarize(parsed, evals) {
 }
 
 /**
- * Brillant (strenger als früher, angelehnt an chess.com/Lichess):
+ * Opfer nach dem Zug i: Der Gegner kann eine Figur (Springer oder mehr, auch Turm gegen Leichtfigur = „Qualität“) schlagen,
+ * und auch nach meiner besten Rückschlag-Antwort bleibe ich mindestens 2 Punkte im Minus. Das gilt auch für Figuren, die ich
+ * einfach stehen lasse (nicht nur die gerade gezogene). Liefert das größte Opfer { sq, piece, d } oder null.
+ */
+export function findSacrifice(fens, moves, i) {
+  const color = moves[i].color;
+  const mine = (fen) => { const m = material(fen); return color === 'w' ? m.w - m.b : m.b - m.w; };
+  const start = mine(fens[i]);
+  let best = null;
+  let opp;
+  try { opp = new Chess(fens[i + 1]).moves({ verbose: true }); } catch { return null; }
+  for (const m of opp) {
+    if (!m.captured || VAL[m.captured] < 3) continue;
+    const c = new Chess(fens[i + 1]); c.move(m);
+    let after = mine(c.fen());
+    for (const r of c.moves({ verbose: true })) { // meine beste Antwort mit einem Schlag
+      if (!r.captured) continue;
+      const c2 = new Chess(c.fen()); c2.move(r);
+      after = Math.max(after, mine(c2.fen()));
+    }
+    const d = start - after;
+    if (d >= 2 && (!best || d > best.d)) best = { sq: m.to, piece: m.captured, d, val: VAL[m.captured] };
+  }
+  return best;
+}
+
+/**
+ * Brillant (an chess.com angelehnt):
  *  - bester (oder fast bester) Engine-Zug – das prüft der Aufrufer
- *  - ein echtes Opfer: der Gegner kann eine Figur (Springer oder mehr) nehmen, und das Material bleibt über
- *    die ganze berechnete Variante um mindestens 2 Punkte im Minus (kein Tausch, nichts wird gleich zurückgeholt)
- *  - die Gewinnchance fällt nicht, und die Stellung danach ist klar gut für mich (≥ 60 %, nicht Remis)
- *  - die Stellung war nicht schon völlig gewonnen (≤ 80 %); Ausnahme: Dame/Turm-Opfer, das zu Matt in höchstens 6 führt
+ *  - ein echtes Figurenopfer (siehe findSacrifice): schlagen darf der Gegner, aber er steht danach nicht besser
+ *  - die Gewinnchance fällt nicht (höchstens 3 Punkte) und ist danach mindestens ausgeglichen (≥ 50 %)
+ *  - vorher nicht schon völlig gewonnen (≤ 80 %) und nicht schon hoffnungslos (≥ 30 %);
+ *    Ausnahme bei ≥ 80 %: Dame/Turm-Opfer, das zu Matt in höchstens 6 führt
  */
 export function isBrilliant(parsed, i, evals, moverBefore, moverAfter) {
   const { fens, moves } = parsed;
   const color = moves[i].color;
   const evA = evals[i + 1];
-  if (moverAfter < 60 || moverAfter < moverBefore - 2) return false;
+  if (moverAfter < 50 || moverAfter < moverBefore - 3 || moverBefore < 30) return false;
   const mateFor = evA.m != null && evA.m !== 0 && (evA.m > 0) === (color === 'w');
   const mateShort = mateFor && Math.abs(evA.m) <= 6;
   if (moverBefore > 80 && !mateShort) return false;
-  const line = [moves[i].uci, ...(evA.pv || [])];
-  const mine = (m) => (color === 'w' ? m.w - m.b : m.b - m.w);
-  const start = mine(material(fens[i]));
-  const c = new Chess(fens[i]);
-  let bigCapture = 0; let bigPiece = 0; let ok = 0; let checkpoints = 0;
-  for (let k = 0; k < line.length; k++) {
-    let m;
-    try { m = c.move({ from: line[k].slice(0, 2), to: line[k].slice(2, 4), promotion: line[k][4] }); } catch { break; }
-    ok++;
-    if (k % 2 === 1 && k <= 3 && m.captured && VAL[m.captured] >= 3) { bigCapture++; bigPiece = Math.max(bigPiece, VAL[m.captured]); }
-    if (k % 2 === 1) { // nach jeder Antwort des Gegners: Material noch mindestens 2 im Minus?
-      checkpoints++;
-      if (start - mine(material(c.fen())) < 2) return false;
-    }
-  }
-  if (!bigCapture || ok < 2) return false;
-  if (checkpoints < 2 && !mateFor) return false; // zu kurze Variante: Opfer nicht belegt
-  if (moverBefore > 80 && bigPiece < 5) return false;
+  const sac = findSacrifice(fens, moves, i);
+  if (!sac) return false;
+  if (moverBefore > 80 && sac.val < 5) return false;
   return true;
 }
 

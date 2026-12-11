@@ -97,8 +97,9 @@ export async function openPuzzleSession(list) {
     const st = { selected: null, wrong: 0, hints: 0, done: false, busy: false };
     clearTimeout(timer);
     clear(ov);
-    board = new Board({ orientation: pz.side, onTap: (sq) => tap(sq) });
+    board = new Board({ orientation: pz.side, onTap: (sq) => tap(sq), onDragStart: (sq) => !st.done && !st.busy && chess.get(sq)?.color === pz.side });
     board.el.dataset.puzzle = pz.id;
+    const thisBoard = board; // Hintergrund-Animationen dürfen nie ein späteres Rätsel verändern
     const prog = h('div', { class: 'prog' }, ...Array.from({ length: Math.max(total, idx + 1) }, (_, i) => h('i', { class: i < results.length ? (results[i] === 'ok' ? 'done' : 'fail') : i === idx ? 'cur' : '' })));
     const feedback = h('div', { id: 'feedback' });
     const actions = h('div', { class: 'row2', id: 'actions' });
@@ -180,6 +181,7 @@ export async function openPuzzleSession(list) {
         mypiece?.classList.add('shake');
         clear(feedback).append(h('div', { class: 'feedback bad' }, h('b', {}, 'Nicht ganz.'), h('p', {}, st.wrong >= 2 ? 'Das war der zweite Versuch. Ich zeige dir die Lösung.' : 'Dieser Zug reicht nicht. Versuch es noch einmal oder nimm einen Hinweis.')));
         await sleep(900);
+        if (board !== thisBoard) return;
         board.setFen(pz.fen, { animate: true });
         board.setState({ last: null, badge: null, check: checkSquare(pz.fen) });
         st.busy = false;
@@ -220,6 +222,7 @@ export async function openPuzzleSession(list) {
       if (!correct) { board.setFen(pz.fen, { animate: false }); board.setState({ badge: null, last: null }); }
       actions.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       await sleep(correct ? 500 : 150);
+      if (board !== thisBoard) return;
       playLine(pz);
     }
 
@@ -230,7 +233,7 @@ export async function openPuzzleSession(list) {
       for (let i = 0; i < sans.length; i++) {
         let m;
         try { m = c.move(sans[i]); } catch { break; }
-        if (!board.el.isConnected) return;
+        if (board !== thisBoard || !board.el.isConnected) return;
         board.setFen(c.fen(), { animate: true });
         board.setState({ last: [m.from, m.to], badge: i === 0 ? { sq: m.to, cls: 'best' } : null, check: checkSquare(c.fen()), arrows: [] });
         await sleep(i === 0 ? 900 : 800);

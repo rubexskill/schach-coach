@@ -19,6 +19,16 @@ export const progress = { running: false, paused: false, done: 0, total: 0, queu
 
 const emit = () => bus.emit('progress', { ...progress });
 
+// „Halten“: Solange der Nutzer eine Partie/ein Rätsel offen hat, rechnet die Analyse nicht weiter (flüssige Bedienung)
+let held = false; let holdWaiters = [];
+export function setHold(v) {
+  held = !!v; progress.held = held; emit();
+  if (!held) { const w = holdWaiters; holdWaiters = []; w.forEach((f) => f()); }
+}
+const waitHold = () => (held ? new Promise((r) => holdWaiters.push(r)) : Promise.resolve());
+/** Engine-Wrapper für den Hintergrund: wartet vor jeder Stellung, solange gehalten wird */
+const bgEngine = { analyze: async (...a) => { await waitHold(); return engine.analyze(...a); } };
+
 async function lock() { try { if ('wakeLock' in navigator && !wakeLock && !document.hidden) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
 async function unlock() { try { await wakeLock?.release(); } catch {} wakeLock = null; }
 
@@ -35,14 +45,15 @@ export async function loadProgress() {
 }
 
 /** Eine Partie analysieren und atomar speichern. */
-export async function analyzeOne(game, { onProgress } = {}) {
+export async function analyzeOne(game, { onProgress, urgent = false } = {}) {
+  const eng = urgent ? engine : bgEngine;
   const settings = await getSettings();
   const parsed = parseGame(game.pgn);
-  const analysis = await analyzeGame(parsed, engine, {
+  const analysis = await analyzeGame(parsed, eng, {
     depth: settings.depth, cache: evalCache, shouldStop: () => stopFlag, onProgress,
   });
   analysis.id = game.id;
-  const puzzles = await buildPuzzles(game, parsed, analysis, engine, { depth: settings.depth });
+  const puzzles = await buildPuzzles(game, parsed, analysis, eng, { depth: settings.depth });
   const old = new Map((await db.getAll('puzzles')).filter((p) => p.gameId === game.id).map((p) => [p.id, p]));
   const keep = (p) => { const o = old.get(p.id); return o ? { ...p, box: o.box, due: o.due, streak: o.streak, attempts: o.attempts, solved: o.solved, last: o.last } : p; };
   const done = gameSummary(game, parsed, analysis);
@@ -138,7 +149,7 @@ export async function enqueue(filterFn = (g) => g.status === 'skipped' || g.stat
  * Die Stellungsbewertungen sind gespeichert, daraus werden Genauigkeit, Zähler und Trophäen neu abgeleitet.
  */
 export async function migrateAnalyses() {
-  let changed = 0; let requeued = 0;
+  let changed = 0; let requeued = 0; let seen = 0;
   const games = (await db.getAll('games')).filter((g) => g.status === 'done');
   const allPuzzles = await db.getAll('puzzles');
   for (const g of games) {
@@ -156,7 +167,7 @@ export async function migrateAnalyses() {
       await db.multiPut({ analyses: [analysis], games: [gameSummary(g, parsed, analysis)] }, { puzzles: stale });
       changed++;
     } catch (e) { console.warn('Neuberechnung übersprungen', g.id, e); }
-    if (changed % 20 === 0) await sleep(0);
+    if (++seen % 4 === 0) await sleep(0); // in kleinen Häppchen, damit die Oberfläche flüssig bleibt
   }
   if (changed || requeued) { await loadProgress(); bus.emit('games-changed'); bus.emit('puzzles-changed'); }
   return changed + requeued;

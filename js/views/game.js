@@ -182,7 +182,7 @@ export async function openGame(id, { ply: startPly = null } = {}) {
       const busy = game.status === 'queued';
       const btn = h('button', { class: 'btn small primary', id: 'btn-analyze', style: { marginTop: '8px' }, onclick: async (e) => {
         e.target.disabled = true; e.target.textContent = 'Analysiere …';
-        try { await analyzeOne(game, { onProgress: (i, t) => { e.target.textContent = `Analysiere … ${Math.round((i / t) * 100)} %`; } }); bus.emit('puzzles-changed'); openGame(id, { ply: st.ply }); } catch (err) { toast('Analyse fehlgeschlagen: ' + err.message); e.target.disabled = false; e.target.textContent = 'Erneut versuchen'; }
+        try { await analyzeOne(game, { urgent: true, onProgress: (i, t) => { e.target.textContent = `Analysiere … ${Math.round((i / t) * 100)} %`; } }); bus.emit('puzzles-changed'); openGame(id, { ply: st.ply }); } catch (err) { toast('Analyse fehlgeschlagen: ' + err.message); e.target.disabled = false; e.target.textContent = 'Erneut versuchen'; }
       } }, 'Jetzt analysieren');
       info.append(h('b', {}, busy ? 'Diese Partie wartet auf die Analyse.' : 'Diese Partie ist noch nicht analysiert.'), h('p', { class: 'muted', style: { margin: '4px 0 0', fontSize: '14px' } }, 'Du kannst die Züge trotzdem schon durchklicken.'), btn);
       return;

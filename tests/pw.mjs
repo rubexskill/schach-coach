@@ -3,4 +3,4 @@ import { createRequire } from 'node:module';
 let req;
 for (const base of ['/opt/node-tools/', process.cwd() + '/']) { try { req = createRequire(base + 'x.js'); req.resolve('playwright'); break; } catch { req = null; } }
 if (!req) throw new Error('Playwright nicht gefunden');
-export const { chromium, devices } = req('playwright');
+export const { chromium, webkit, devices } = req('playwright');

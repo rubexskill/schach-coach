@@ -1,6 +1,6 @@
 // Erklärung für brillante Züge – nur aus den gespeicherten Engine-Daten, ohne KI und ohne Kosten.
 import { Chess } from '../vendor/chess.js';
-import { winPct, material } from './analysis.js';
+import { winPct, material, findSacrifice } from './analysis.js';
 
 const NAME = { p: 'Bauern', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
 const NAME_NOM = { p: 'Bauer', n: 'Springer', b: 'Läufer', r: 'Turm', q: 'Dame', k: 'König' };
@@ -40,8 +40,9 @@ export function explainBrilliant({ fens, moves, analysis, i, mine = true }) {
   // Welche meiner Figuren wird geschlagen (Halbzug 2 oder 4 der Variante)?
   let sacIdx = steps.findIndex((s, j) => j % 2 === 1 && j <= 3 && s.color !== color && s.captured && VAL[s.captured] >= 2);
   const accepted = sacIdx >= 0;
-  const piece = accepted ? steps[sacIdx].captured : mv.piece;
-  const square = accepted ? steps[sacIdx].to : mv.to;
+  const sac = findSacrifice(fens, moves, i); // auch Figuren, die einfach stehen bleiben
+  const piece = accepted ? steps[sacIdx].captured : sac ? sac.piece : mv.piece;
+  const square = accepted ? steps[sacIdx].to : sac ? sac.sq : mv.to;
 
   const sub = mine ? 'Du' : 'Dein Gegner';
   const poss = mine ? 'deinen' : 'seinen';
@@ -52,7 +53,7 @@ export function explainBrilliant({ fens, moves, analysis, i, mine = true }) {
     parts.push(`${sub} ${mine ? 'hast' : 'hat'} ${piece === 'q' ? (mine ? 'deine' : 'seine') + ' Dame' : poss + ' ' + pName} geopfert: Nimmt ${other} auf ${square}, ${deficit > 0 ? `${mine ? 'verlierst du' : 'verliert dein Gegner'} ${pts(deficit)} an Material` : 'wird zunächst Material getauscht'}.`);
     if (steps.length > 2) parts.push(`Danach folgt: ${steps.slice(1, 5).map((s) => s.san).join(' ')}.`);
   } else {
-    parts.push(`${sub} ${mine ? 'bietest' : 'bietet'} ${piece === 'q' ? (mine ? 'deine' : 'seine') + ' Dame' : poss + ' ' + pName} an (${square}). ${other[0].toUpperCase() + other.slice(1)} sollte es besser nicht nehmen, denn es gäbe ${pts(Math.max(deficit, 2))} Material, aber die Stellung wird schlechter.`);
+    parts.push(`${sub} ${mine ? 'hast' : 'hat'} ${piece === 'q' ? (mine ? 'deine' : 'seine') + ' Dame' : poss + ' ' + pName} auf ${square} bewusst ${piece === mv.piece ? 'angeboten' : 'stehen lassen'}: ${other[0].toUpperCase() + other.slice(1)} könnte sie schlagen (${pts(Math.max(sac?.d ?? 0, deficit, 2))} Material), steht danach aber nicht besser.`);
     if (steps.length > 1) parts.push(`Stockfish erwartet stattdessen: ${steps.slice(1, 5).map((s) => s.san).join(' ')}.`);
   }
   if (mate) parts.push(`Die Variante endet mit Matt in ${mate}.`);

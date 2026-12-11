@@ -23,7 +23,9 @@ const interactive = (page) => page.evaluate(() => {
     if (!vis(e)) return;
     // Elemente in versteckten/verdeckten Containern ignorieren
     const r = e.getBoundingClientRect();
-    out.push({ name: (e.getAttribute('aria-label') || e.textContent || e.id || e.className).trim().slice(0, 28), cls: e.className, w: Math.round(r.width), h: Math.round(r.height) });
+    const cx = r.left + r.width / 2; const cy = r.top + r.height / 2; const topEl = document.elementFromPoint(cx, cy);
+    const covered = cx >= 0 && cy >= 0 && cx <= innerWidth && cy <= innerHeight && !(topEl && (topEl === e || e.contains(topEl) || topEl.contains(e)));
+    out.push({ covered, name: (e.getAttribute('aria-label') || e.textContent || e.id || e.className).trim().slice(0, 28), cls: e.className, w: Math.round(r.width), h: Math.round(r.height) });
   });
   return out;
 });
@@ -71,6 +73,8 @@ for (const vp of [null, { width: 320, height: 568 }]) {
     ok(last.bottom <= last.tabTop + 0.5, `${name}: letztes Element am Seitenende vollständig sichtbar`);
     const items = await interactive(page);
     const small = items.filter((i) => i.h < 44 || i.w < 44).filter((i) => !(i.cls.includes('hbar')));
+    const cov = items.filter((i) => i.covered);
+    ok(cov.length === 0, `${name}: kein Element wird von einem anderen überdeckt` + (cov.length ? ': ' + cov.map((c) => c.name).join(', ') : ''));
     ok(small.length === 0, `${name}: alle ${items.length} Tippflächen ≥ 44×44 px` + (small.length ? ' – zu klein: ' + small.map((s) => `${s.name} ${s.w}×${s.h}`).join(', ') : ''));
   }
   await shot(page, vp ? 'audit-se-mehr' : 'audit-13-mehr');
