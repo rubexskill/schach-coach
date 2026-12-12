@@ -63,7 +63,8 @@ export async function openGame(id, { ply: startPly = null } = {}) {
   const movelist = h('div', { class: 'movelist strip', 'aria-label': 'Züge' });
 
   const navBtn = (icon, label, fn) => h('button', { 'aria-label': label, html: icon, onclick: () => { stopPlay(); fn(); } });
-  const nav = h('div', { class: 'nav foot' },
+  const segBar = h('div', { class: 'seg', hidden: true });
+  const nav = h('div', { class: 'nav' },
     navBtn(ICON.first, 'Zum Anfang', () => jump('first')), navBtn(ICON.prev, 'Ein Zug zurück', () => jump(-1)),
     navBtn(ICON.next, 'Ein Zug vor', () => jump(1)), navBtn(ICON.last, 'Zum Ende', () => jump('last')));
 
@@ -78,7 +79,7 @@ export async function openGame(id, { ply: startPly = null } = {}) {
     botPl,
     info, movelist, banner, lineCard, graphCard, countCard,
     h('button', { class: 'btn block', id: 'btn-claude', style: { marginTop: '4px' }, html: ICON.copy + '<span>Stellung an Claude schicken</span>', onclick: () => copyText(buildGameText({ game, parsed, analysis, ply: st.ply, settings })) }));
-  ov.append(topbar, page, nav);
+  ov.append(topbar, page, h('div', { class: 'foot' }, segBar, nav));
 
   // Wischen auf dem Brett = Zug vor/zurück
   let tx = null;
@@ -259,6 +260,7 @@ export async function openGame(id, { ply: startPly = null } = {}) {
 
   function renderLine(arrowsOut) {
     clear(lineCard);
+    segBar.hidden = true;
     if (st.variation) {
       const v = st.variation;
       banner.hidden = false; clear(banner).append(h('span', {}, 'Du siehst gerade eine Variante.'),
@@ -271,9 +273,8 @@ export async function openGame(id, { ply: startPly = null } = {}) {
     if (!analysis) { lineCard.hidden = true; return; }
     lineCard.hidden = false;
     const m = resolveMode();
-    const seg = h('div', { class: 'seg', style: { marginBottom: '10px' } },
-      ...[['prev', 'Besser war'], ['next', 'Weiter'], ['off', 'Aus']].map(([k, label]) => h('button', { class: m === k ? 'active' : '', dataset: { mode: k }, onclick: () => { st.mode = k; render(); } }, label)));
-    lineCard.append(seg);
+    segBar.hidden = false;
+    clear(segBar).append(...[['prev', 'Besser war'], ['next', 'Weiter'], ['off', 'Aus']].map(([k, label]) => h('button', { class: m === k ? 'active' : '', dataset: { mode: k }, onclick: () => { st.mode = k; render(); } }, label)));
     if (m === 'off') { lineCard.append(h('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } }, 'Pfeil aus.')); return; }
     const base = m === 'prev' ? st.ply - 1 : st.ply;
     const ev = analysis.evals[base];

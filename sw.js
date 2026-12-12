@@ -1,5 +1,5 @@
 // Service Worker: legt die App offline ab (die chess.com-Abfragen laufen nie über den Cache).
-const VERSION = 'v14-nozoom';
+const VERSION = 'v15-umschalter';
 const CACHE = 'schach-coach-' + VERSION;
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',

@@ -374,8 +374,10 @@ button:active:not([disabled]) { transform: scale(.96); opacity: .85; }
 .movelist.strip .mn { flex: none; color: var(--muted); font-size: var(--fs-xs); padding-left: var(--sp-2); }
 .movelist.strip button { flex: none; min-width: 44px; justify-content: center; border-radius: var(--r-sm); background: var(--card); white-space: nowrap; padding: 0 var(--sp-3); }
 .movelist.strip button.cur { background: var(--green); color: #14220a; box-shadow: none; }
-.nav.foot { flex: none; margin: 0; padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + var(--safe-b)); background: var(--bg2); border-top: 1px solid #000; }
-.nav.foot button { height: 56px; background: var(--card); }
+.foot { flex: none; padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + var(--safe-b)); background: var(--bg2); border-top: 1px solid #000; display: flex; flex-direction: column; gap: var(--sp-2); }
+.foot .seg { margin: 0; background: var(--bg); }
+.foot .nav { margin: 0; }
+.foot .nav button { height: 52px; background: var(--card); }
 .page .card + .card, .page .btn.block { margin-top: var(--sp-3); }
 .bubble .tx p { margin: 2px 0 0; }
 .bubble .link-btn { margin-top: 0; }
@@ -386,3 +388,7 @@ button:active:not([disabled]) { transform: scale(.96); opacity: .85; }
 .movelist.strip { touch-action: pan-x; }
 .chips, .line-moves { touch-action: pan-x pan-y; }
 input, select, textarea { font-size: 16px; }
+/* Sprechblase kompakt: „Mehr“ oben rechts, damit der Zug-Streifen über der Fußleiste sichtbar bleibt */
+.bubble .tx b { display: block; padding-right: 60px; }
+.bubble .link-btn { position: absolute; top: 0; right: var(--sp-2); min-width: 56px; justify-content: center; margin: 0; }
+.bubble .more { margin-top: var(--sp-2); }
