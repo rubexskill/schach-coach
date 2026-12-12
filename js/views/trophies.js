@@ -5,6 +5,8 @@ import { parseGame } from '../chesscom.js';
 import { findTrophies } from '../analysis.js';
 import { Board } from '../board.js';
 import { openGame } from './game.js';
+import { emptyState } from '../ui.js';
+import { ICON } from '../icons.js';
 import { explainBrilliant } from '../explain.js';
 
 let withGreat = false;
@@ -44,15 +46,14 @@ export async function renderTrophies(root) {
   root.append(h('div', { class: 'page-title' }, 'Trophäen'));
   root.append(h('div', { class: 'trophy-head' },
     h('div', { class: 'trophy-count' }, h('b', { id: 'trophy-count' }, brill.length), h('span', {}, brill.length === 1 ? ' brillanter Zug' : ' brillante Züge')),
-    h('div', { class: 'muted', style: { fontSize: '14px' } }, withGreat ? `+ ${great.length} großartige` : 'Deine besten Momente aus allen analysierten Partien')));
+    h('div', { class: 'muted small' }, withGreat ? `+ ${great.length} großartige` : 'Deine besten Momente')));
   root.append(h('label', { class: 'switch', id: 'sw-great' },
     h('input', { type: 'checkbox', checked: withGreat, onchange: (e) => { withGreat = e.target.checked; renderTrophies(root); } }),
-    h('span', { class: 'sw-ui' }), h('span', {}, 'Auch „Großartige“ Züge zeigen'),
-    h('small', {}, 'Bester Zug, nach dem die Stellung deutlich besser bewertet wird (Taktik oder Gegenangriff).')));
+    h('span', { class: 'sw-ui' }), h('b', {}, 'Auch „Großartige“ Züge'),
+    h('small', {}, 'Starke Züge, die die Stellung klar verbessern')));
 
   if (!list.length) {
-    root.append(h('div', { class: 'empty' }, h('b', {}, 'Noch keine Trophäe'),
-      'Ein brillanter Zug ist ein starkes Opfer, das sich lohnt. Die sind selten. Sobald dir einer gelingt und die Partie analysiert ist, erscheint er hier.'));
+    root.append(emptyState({ icon: ICON.trophy, title: 'Noch keine Trophäe', text: 'Brillante Züge sind selten – deine erscheinen hier.' }));
     return;
   }
 

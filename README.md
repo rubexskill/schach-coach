@@ -104,3 +104,12 @@ Nach Änderungen an Dateien der App in `sw.js` die Zahl `VERSION` erhöhen, dami
 - **chess.js** (Jeff Hlywa): BSD-2-Clause, siehe `vendor/LICENSE-chessjs-BSD2.txt`.
 - **Figuren „cburnett“** von Colin M. Burnett (über Lichess): GPL-2.0+.
 - Partiedaten: öffentliche API von chess.com. Die App ist ein eigenständiges Projekt und hat keine Verbindung zu chess.com. Es werden keine Logos oder Marken übernommen.
+
+## Feinschliff (v13)
+
+- **Töne:** Zug, Schlag, Schach, Rochade, Rätsel richtig/falsch. Sie werden live mit der Web-Audio-API erzeugt – es gibt keine Audiodateien, also auch keine fremden Lizenzen. An/Aus unter „Mehr“ (Standard: an).
+- **Design-System:** Abstände (4/8/12/16/24), Radien (12/16/20), Schriftgrößen und Farben als CSS-Variablen in `css/app.css`; alle Icons im gleichen Strichstil (`js/icons.js`).
+- **Übergänge:** Seiten schieben von rechts herein und wieder hinaus, Tasten reagieren sofort, Skeletons statt leerer Flächen, lange Listen mit `content-visibility`.
+- **Partie-Review:** große Brett-Ansicht, kurze Sprechblase („Mehr“ für Details), Zug-Streifen, große Vor/Zurück-Tasten unten.
+- Vorher/Nachher-Bilder: `docs/polish/`. Neu erzeugen: `node tests/polish-shots.mjs nachher`.
+- Geht als Web-App nicht: Vibration/Haptik auf dem iPhone, Ton trotz Stummschalter, native Wisch-Zurück-Geste.

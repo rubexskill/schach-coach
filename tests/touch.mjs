@@ -61,7 +61,7 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
   // ---- Partie-Ansicht: Knöpfe unten ----
   console.log('Partie-Ansicht');
   await page.locator('#tabs button[data-tab=games]').tap();
-  await page.locator('.game').nth(1).tap(); await page.waitForSelector('#overlay .movelist');
+  await page.locator('.game').nth(1).tap(); await page.waitForSelector('#overlay .movelist'); await page.waitForTimeout(350);
   const cur = () => page.evaluate(() => document.querySelector('.movelist button.cur')?.dataset.ply || '0');
   const nb = page.locator('#overlay .nav button');
   for (let i = 0; i < 3; i++) { const b = await nb.nth(2).boundingBox(); await page.touchscreen.tap(b.x + b.width - 8, b.y + b.height - 8); await page.waitForTimeout(250); }
@@ -84,7 +84,7 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
   await page.waitForSelector('#btn-practice'); await page.waitForTimeout(300);
   await page.screenshot({ path: `${SCRATCH}/wk-${tag}-raetsel.png` });
   await page.locator('#btn-practice').tap();
-  await page.waitForSelector('.board[data-puzzle]');
+  await page.waitForSelector('.board[data-puzzle]'); await page.waitForTimeout(350);
   const puzzles = await dbAll(page, 'puzzles');
   const sqXY = async (sq, side) => {
     const b = await page.locator('.board').first().boundingBox(); const f = 'abcdefgh'.indexOf(sq[0]); const r = +sq[1] - 1;

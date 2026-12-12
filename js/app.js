@@ -14,6 +14,8 @@ import { renderTrophies, unseenTrophyCount } from './views/trophies.js';
 import { renderProgress } from './views/progress.js';
 import { renderSettings } from './views/settings.js';
 import { installViewportFix } from './viewportfix.js';
+import { setSoundEnabled } from './sound.js';
+import { skeleton } from './ui.js';
 
 const TABS = [
   { id: 'games', label: 'Partien', icon: ICON.games, render: renderGames },
@@ -44,6 +46,7 @@ async function renderTab() {
   const view = $('#view');
   $('#tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.tab === current));
   const box = h('div', { class: 'tabview' });
+  if (!view.firstChild) view.replaceChildren(skeleton()); // erster Start: Platzhalter statt leerer Fläche
   await TABS.find((t) => t.id === current).render(box);
   if (token !== renderToken) return;
   view.replaceChildren(box);
@@ -163,7 +166,7 @@ async function boot() {
   bus.on('openings-changed', () => { if (current !== 'openings' || $('#overlay').firstChild || opTimer) return; opTimer = setTimeout(() => { opTimer = null; if (!$('#overlay').firstChild) rerender(); }, 1500); });
   warm();
   bus.on('toast', async (m) => (await import('./util.js')).toast(m, 3500));
-  await getSettings();
+  setSoundEnabled((await getSettings()).sound !== false);
   renderTab();
   updateBadge();
   try { navigator.storage?.persist?.(); } catch {}

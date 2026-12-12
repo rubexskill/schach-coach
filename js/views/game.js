@@ -15,10 +15,22 @@ const NO_ARROW = new Set(['best', 'brilliant', 'forced']);
 const fmtPct = (v) => (v == null ? '–' : Math.round(v) + ' %');
 const fmtClock = (s) => { if (s == null) return ''; const m = Math.floor(s / 60); const sec = Math.floor(s % 60); return `${m}:${String(sec).padStart(2, '0')}`; };
 
+/** Vollbild-Fenster öffnen (gleitet von rechts herein) */
+export function openOverlay() {
+  const ov = $('#overlay');
+  clearTimeout(ov._ct); ov.classList.remove('closing');
+  clear(ov); ov.hidden = false;
+  return ov;
+}
+
+/** Schließen: gleitet nach rechts hinaus (wie in iOS), dann wird aufgeräumt */
 export function closeOverlay() {
   const ov = $('#overlay');
   ov._cleanup?.(); ov._cleanup = null;
-  ov.hidden = true; clear(ov);
+  if (ov.hidden) return;
+  clearTimeout(ov._ct);
+  ov.classList.add('closing');
+  ov._ct = setTimeout(() => { ov.classList.remove('closing'); ov.hidden = true; clear(ov); }, 200);
 }
 
 export async function openGame(id, { ply: startPly = null } = {}) {
@@ -30,10 +42,9 @@ export async function openGame(id, { ply: startPly = null } = {}) {
   try { parsed = parseGame(game.pgn); } catch (e) { toast('Diese Partie konnte nicht gelesen werden.'); return; }
   const n = parsed.moves.length;
   const san = (s) => fmtSan(s, settings.german);
-  const ov = $('#overlay');
-  clear(ov); ov.hidden = false;
+  const ov = openOverlay();
 
-  const st = { ply: startPly ?? (analysis ? 0 : 0), orient: game.color, mode: 'auto', variation: null, timer: null };
+  const st = { ply: startPly ?? (analysis ? 0 : 0), orient: game.color, mode: 'auto', variation: null, timer: null, moreOpen: false };
   if (startPly == null) st.ply = 0;
   const me = game.color; const opp = me === 'w' ? 'b' : 'w';
   const baseSecs = parseInt(String(game.tc).split('+')[0], 10) || 0;
@@ -44,34 +55,30 @@ export async function openGame(id, { ply: startPly = null } = {}) {
   const evalLbl = h('div', { class: 'lbl' });
   const evalbar = h('div', { class: 'evalbar fill-bottom', 'aria-label': 'Bewertungsbalken' }, evalFill, evalLbl);
   const topPl = h('div', { class: 'pl' }); const botPl = h('div', { class: 'pl' });
-  const info = h('div', { class: 'card info-card' });
+  const info = h('div', { class: 'info-card' });
   const banner = h('div', { class: 'banner', hidden: true });
   const lineCard = h('div', { class: 'card' });
-  const graphCard = h('div', { class: 'card' }, h('h3', {}, 'Bewertungsverlauf (tippen zum Springen)'));
+  const graphCard = h('div', { class: 'card' }, h('h3', {}, 'Verlauf'));
   const countCard = h('div', { class: 'card' });
-  const listCard = h('div', { class: 'card' }, h('h3', {}, 'Züge'));
-  const movelist = h('div', { class: 'movelist' });
-  listCard.append(movelist);
+  const movelist = h('div', { class: 'movelist strip', 'aria-label': 'Züge' });
 
   const navBtn = (icon, label, fn) => h('button', { 'aria-label': label, html: icon, onclick: () => { stopPlay(); fn(); } });
-  const nav = h('div', { class: 'nav' },
+  const nav = h('div', { class: 'nav foot' },
     navBtn(ICON.first, 'Zum Anfang', () => jump('first')), navBtn(ICON.prev, 'Ein Zug zurück', () => jump(-1)),
     navBtn(ICON.next, 'Ein Zug vor', () => jump(1)), navBtn(ICON.last, 'Zum Ende', () => jump('last')));
 
   const topbar = h('div', { class: 'topbar' },
     h('button', { class: 'icon-btn', 'aria-label': 'Zurück', id: 'btn-back', html: ICON.back, onclick: () => { closeOverlay(); bus.emit('games-changed'); } }),
-    h('div', { class: 'ttl' }, `${game.me} – ${game.opp}`, h('small', {}, `${MODE_LABEL[game.mode]} · ${fmtDate(game.end, true)} · ${game.opening || ''}`)),
+    h('div', { class: 'ttl' }, `${game.me} – ${game.opp}`, h('small', {}, `${MODE_LABEL[game.mode]} · ${fmtDate(game.end, true)}`)),
     h('button', { class: 'icon-btn', 'aria-label': 'Brett drehen', id: 'btn-flip', html: ICON.flip, onclick: () => { st.orient = st.orient === 'w' ? 'b' : 'w'; board.setOrientation(st.orient); render(); } }));
 
   const page = h('div', { class: 'page' },
     topPl,
     h('div', { class: 'board-row' }, evalbar, h('div', { class: 'board-wrap' }, board.el)),
     botPl,
-    h('div', { style: { height: '10px' } }),
-    nav, banner, info, lineCard, graphCard, countCard, listCard,
-    h('button', { class: 'btn primary block', id: 'btn-claude', style: { marginTop: '4px' }, html: ICON.copy + '<span>Stellung an Claude schicken</span>', onclick: () => copyText(buildGameText({ game, parsed, analysis, ply: st.variation ? st.ply : st.ply, settings })) }),
-    h('p', { class: 'muted', style: { fontSize: '13px', textAlign: 'center' } }, 'Kopiert Stellung, Züge und Stockfish-Bewertung. Danach im Claude-Chat einfügen und deine Frage stellen.'));
-  ov.append(topbar, page);
+    info, movelist, banner, lineCard, graphCard, countCard,
+    h('button', { class: 'btn block', id: 'btn-claude', style: { marginTop: '4px' }, html: ICON.copy + '<span>Stellung an Claude schicken</span>', onclick: () => copyText(buildGameText({ game, parsed, analysis, ply: st.ply, settings })) }));
+  ov.append(topbar, page, nav);
 
   // Wischen auf dem Brett = Zug vor/zurück
   let tx = null;
@@ -172,10 +179,14 @@ export async function openGame(id, { ply: startPly = null } = {}) {
   function renderInfo() {
     clear(info);
     const v = st.variation;
+    const bubble = (badge, title, sentence, more) => {
+      const detail = more && more.length ? h('div', { class: 'more', hidden: !st.moreOpen }, ...more) : null;
+      info.append(h('div', { class: 'bubble' }, badge,
+        h('div', { class: 'tx' }, h('b', {}, title), sentence ? h('p', {}, sentence) : null, detail,
+          detail ? h('button', { class: 'link-btn', id: 'btn-more', onclick: (e) => { st.moreOpen = !st.moreOpen; detail.hidden = !st.moreOpen; e.currentTarget.textContent = st.moreOpen ? 'Weniger' : 'Mehr'; } }, st.moreOpen ? 'Weniger' : 'Mehr') : null)));
+    };
     if (v) {
-      const cur = v.k ? `${san(v.sans[v.k - 1])}` : 'Ausgangsstellung';
-      info.append(h('div', { class: 'info' }, h('div', { class: 'big', style: { background: 'var(--card2)' }, html: ICON.play }),
-        h('div', { class: 'tx' }, h('b', {}, 'Variante: ' + cur), h('p', {}, 'Das ist ein Vorschlag von Stockfish, nicht der gespielte Zug.'))));
+      bubble(h('div', { class: 'big', style: { background: 'var(--card2)' }, html: ICON.play }), 'Variante: ' + (v.k ? san(v.sans[v.k - 1]) : 'Ausgangsstellung'), 'Ein Vorschlag von Stockfish, nicht dein Zug.');
       return;
     }
     if (!analysis) {
@@ -184,44 +195,39 @@ export async function openGame(id, { ply: startPly = null } = {}) {
         e.target.disabled = true; e.target.textContent = 'Analysiere …';
         try { await analyzeOne(game, { urgent: true, onProgress: (i, t) => { e.target.textContent = `Analysiere … ${Math.round((i / t) * 100)} %`; } }); bus.emit('puzzles-changed'); openGame(id, { ply: st.ply }); } catch (err) { toast('Analyse fehlgeschlagen: ' + err.message); e.target.disabled = false; e.target.textContent = 'Erneut versuchen'; }
       } }, 'Jetzt analysieren');
-      info.append(h('b', {}, busy ? 'Diese Partie wartet auf die Analyse.' : 'Diese Partie ist noch nicht analysiert.'), h('p', { class: 'muted', style: { margin: '4px 0 0', fontSize: '14px' } }, 'Du kannst die Züge trotzdem schon durchklicken.'), btn);
+      info.append(h('div', { class: 'bubble' }, h('div', { class: 'tx' }, h('b', {}, busy ? 'Wartet auf die Analyse' : 'Noch nicht analysiert'), h('p', {}, 'Du kannst die Züge trotzdem durchklicken.'), btn)));
       return;
     }
     if (st.ply === 0) {
-      const outcome = { win: 'Du hast gewonnen', loss: 'Du hast verloren', draw: 'Remis' }[game.result];
-      info.append(h('div', { class: 'info' }, h('div', { class: 'big', style: { background: 'var(--card2)', fontSize: '22px' } }, game.result === 'win' ? '✓' : game.result === 'loss' ? '✗' : '='),
-        h('div', { class: 'tx' }, h('b', {}, `${outcome}${game.reason ? ' (' + game.reason + ')' : ''}`),
-          h('p', {}, `Deine Genauigkeit: `, h('strong', {}, fmtPct(analysis.acc[me])), ` · Gegner: ${fmtPct(analysis.acc[opp])}`),
-          h('p', {}, 'Tippe auf ▶ oder wische über das Brett, um die Züge zu sehen.'))));
+      const outcome = { win: 'Gewonnen', loss: 'Verloren', draw: 'Remis' }[game.result];
+      bubble(h('div', { class: 'big', style: { background: 'var(--card2)', fontSize: '22px' } }, game.result === 'win' ? '✓' : game.result === 'loss' ? '✗' : '='),
+        `${outcome}${game.reason ? ' · ' + game.reason : ''}`, `Deine Genauigkeit: ${fmtPct(analysis.acc[me])}`);
       return;
     }
     const i = st.ply - 1; const a = analysis.moves[i]; const mv = parsed.moves[i];
     const mine = mv.color === me;
-    const who = mine ? ['Du', 'hast'] : ['Dein Gegner', 'hat'];
     const moveNo = Math.floor(i / 2) + 1 + (mv.color === 'w' ? '.' : '...');
     const bestUci = analysis.evals[i].b;
     const bestSan = bestUci && BAD.has(a.cls) ? lineToSan(parsed.fens[i], [bestUci], 1)[0] : null;
     const pct = Math.round(a.loss);
-    const text = {
-      forced: 'Das war der einzige legale Zug – er wird nicht bewertet.',
-      brilliant: `${who[0]} ${who[1]} hier ein starkes Opfer gespielt – und es lohnt sich!`,
-      best: 'Das ist der beste Zug in dieser Stellung.',
-      good: 'Ein guter Zug, fast so gut wie der beste.',
-      inaccuracy: `Nicht ganz genau: ca. ${pct} % Gewinnchance gehen verloren.`,
-      mistake: `Das war ein Fehler: ca. ${pct} % Gewinnchance gehen verloren.`,
-      blunder: `Ein grober Patzer: ca. ${pct} % Gewinnchance gehen verloren.`,
-    }[a.cls];
+    const sentence = {
+      forced: 'Der einzige legale Zug.',
+      brilliant: mine ? 'Ein starkes Opfer – und es lohnt sich!' : 'Dein Gegner findet ein starkes Opfer.',
+      best: 'Das ist der beste Zug.',
+      good: 'Ein guter Zug.',
+      inaccuracy: `Ungenau (−${pct} %).`,
+      mistake: `Fehler (−${pct} %).`,
+      blunder: `Patzer (−${pct} %).`,
+    }[a.cls] + (bestSan ? ` Besser war ${san(bestSan)}.` : '');
     const before = analysis.evals[i];
     const hadMate = BAD.has(a.cls) && before.m != null && before.m !== 0 && (before.m > 0) === (mv.color === 'w');
-    info.append(h('div', { class: 'info' },
-      h('div', { class: 'big cls-' + a.cls }, CLASS_SYMBOL[a.cls]),
-      h('div', { class: 'tx' },
-        h('b', {}, `${moveNo} ${san(mv.san)} · ${CLASS_LABEL[a.cls]}`),
-        h('p', {}, text),
-        hadMate ? h('p', {}, h('strong', {}, `Hier gab es Matt in ${Math.abs(before.m)}!`)) : null,
-        a.missed ? h('p', {}, h('strong', {}, 'Verpasster Gewinn:'), ' Die Stellung war vorher klar gewonnen.') : null,
-        bestSan ? h('p', {}, 'Besser war: ', h('strong', {}, san(bestSan)), ` (Bewertung danach ${fmtEval(analysis.evals[i])})`) : null,
-        h('p', {}, `Stellung jetzt: ${fmtEval(analysis.evals[st.ply])}`))));
+    const more = [
+      hadMate ? h('p', {}, h('strong', {}, `Hier gab es Matt in ${Math.abs(before.m)}!`)) : null,
+      a.missed ? h('p', {}, h('strong', {}, 'Verpasster Gewinn:'), ' Die Stellung war vorher klar gewonnen.') : null,
+      bestSan ? h('p', {}, `Nach ${san(bestSan)} steht die Bewertung bei ${fmtEval(analysis.evals[i])}.`) : null,
+      h('p', {}, `Bewertung jetzt: ${fmtEval(analysis.evals[st.ply])}`),
+    ].filter(Boolean);
+    bubble(h('div', { class: 'big cls-' + a.cls }, CLASS_SYMBOL[a.cls]), `${moveNo} ${san(mv.san)} · ${CLASS_LABEL[a.cls]}`, sentence, more);
     if (a.cls === 'brilliant') info.append(brilliantBox(i, mine));
   }
 
@@ -268,13 +274,13 @@ export async function openGame(id, { ply: startPly = null } = {}) {
     const seg = h('div', { class: 'seg', style: { marginBottom: '10px' } },
       ...[['prev', 'Besser war'], ['next', 'Weiter'], ['off', 'Aus']].map(([k, label]) => h('button', { class: m === k ? 'active' : '', dataset: { mode: k }, onclick: () => { st.mode = k; render(); } }, label)));
     lineCard.append(seg);
-    if (m === 'off') { lineCard.append(h('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } }, 'Pfeil und Variante sind ausgeschaltet.')); return; }
+    if (m === 'off') { lineCard.append(h('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } }, 'Pfeil aus.')); return; }
     const base = m === 'prev' ? st.ply - 1 : st.ply;
     const ev = analysis.evals[base];
-    if (!ev?.b) { lineCard.append(h('p', { class: 'muted', style: { margin: 0 } }, 'Hier gibt es keinen Zug mehr.')); return; }
+    if (!ev?.b) { lineCard.append(h('p', { class: 'muted', style: { margin: 0 } }, 'Kein Zug mehr.')); return; }
     const mv = ev.b;
     arrowsOut.push({ from: mv.slice(0, 2), to: mv.slice(2, 4), color: m === 'prev' ? '#81b64c' : '#5aa7e0' });
-    lineCard.append(h('h3', {}, m === 'prev' ? 'Besser wäre gewesen (grüner Pfeil)' : 'Stockfish empfiehlt jetzt (blauer Pfeil)'),
+    lineCard.append(h('h3', {}, m === 'prev' ? 'Besser (grüner Pfeil)' : 'Empfehlung (blauer Pfeil)'),
       lineChips(base, ev.pv, (k) => enterVariation(base, ev.pv, k)),
       h('button', { class: 'btn small', id: 'btn-play-var', style: { marginTop: '10px' }, html: ICON.play + '<span>Variante abspielen</span>', onclick: () => playVariation(base, ev.pv) }));
   }
@@ -301,8 +307,8 @@ export async function openGame(id, { ply: startPly = null } = {}) {
     svg.addEventListener('pointermove', (e) => { if (down) pick(e); });
     svg.addEventListener('pointerup', () => { down = false; });
     graphCard.append(svg, h('div', { class: 'legend' },
-      h('span', {}, 'Deine Züge: ● ', h('span', { style: { color: 'var(--c-mistake)' } }, 'Fehler'), ' ', h('span', { style: { color: 'var(--c-blunder)' } }, 'Patzer'), ' ', h('span', { style: { color: 'var(--c-brilliant)' } }, 'Brillant')),
-      h('span', {}, 'Heller Bereich = Weiß steht besser')));
+      h('span', {}, '● ', h('span', { style: { color: 'var(--c-mistake)' } }, 'Fehler'), ' ', h('span', { style: { color: 'var(--c-blunder)' } }, 'Patzer'), ' ', h('span', { style: { color: 'var(--c-brilliant)' } }, 'Brillant')),
+      h('span', {}, 'Hell = Weiß besser')));
     setCursor();
   }
 
@@ -317,10 +323,10 @@ export async function openGame(id, { ply: startPly = null } = {}) {
   function buildMoveList() {
     clear(movelist);
     for (let i = 0; i < n; i++) {
-      if (i % 2 === 0) movelist.append(h('div', { class: 'n' }, `${i / 2 + 1}.`));
+      if (i % 2 === 0) movelist.append(h('span', { class: 'mn' }, `${i / 2 + 1}`));
       const a = analysis?.moves[i];
-      movelist.append(h('button', { dataset: { ply: i + 1 }, onclick: () => { stopPlay(); st.variation = null; st.ply = i + 1; render(); } },
-        a ? h('span', { class: 'mi cls-' + a.cls, title: CLASS_LABEL[a.cls] }, CLASS_SYMBOL[a.cls]) : null, san(parsed.moves[i].san)));
+      movelist.append(h('button', { class: 'mchip', dataset: { ply: i + 1 }, onclick: () => { stopPlay(); st.variation = null; st.ply = i + 1; render(); } },
+        a && a.cls !== 'best' && a.cls !== 'good' && a.cls !== 'forced' ? h('span', { class: 'mi cls-' + a.cls, title: CLASS_LABEL[a.cls] }, CLASS_SYMBOL[a.cls]) : a ? h('span', { class: 'mi cls-' + a.cls, hidden: true }) : null, san(parsed.moves[i].san)));
     }
   }
 
@@ -347,7 +353,7 @@ export async function openGame(id, { ply: startPly = null } = {}) {
     first.disabled = prev.disabled = pos === 0; next.disabled = lastB.disabled = pos === max;
     movelist.querySelectorAll('button').forEach((b) => b.classList.toggle('cur', !v && +b.dataset.ply === ply));
     const curBtn = movelist.querySelector('.cur');
-    if (!v && curBtn) movelist.scrollTop = curBtn.offsetTop - movelist.clientHeight / 2 + curBtn.offsetHeight / 2;
+    if (!v && curBtn) movelist.scrollTo({ left: curBtn.offsetLeft - movelist.clientWidth / 2 + curBtn.offsetWidth / 2, behavior: 'smooth' });
   }
 
   renderGraph(); renderCounts(); buildMoveList();

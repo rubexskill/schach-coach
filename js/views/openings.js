@@ -4,9 +4,11 @@ import { h, $, clear, toast, bus, sleep, fmtSan, MODE_LABEL, MODES } from '../ut
 import { getSettings } from '../db.js';
 import { Board, checkSquare } from '../board.js';
 import { ICON } from '../icons.js';
+import { emptyState } from '../ui.js';
+import { playSound } from '../sound.js';
 import { engine } from '../engine.js';
 import { setHold } from '../queue.js';
-import { closeOverlay } from './game.js';
+import { closeOverlay, openOverlay } from './game.js';
 import { syncOpeningRecords } from '../openings/records.js';
 import { buildTree, children, findProblems, systemTable, assess, scoreOf, accOf, pathTextFrom, MAX_PLY } from '../openings/tree.js';
 import { SYSTEMS } from '../openings/book.js';
@@ -40,7 +42,7 @@ async function buildView(root, records, pending, again) {
       h('button', { class: ui.sub === k ? 'active' : '', dataset: { sub: k }, onclick: () => { ui.sub = k; again(); } }, label))));
   if (pending) root.append(h('div', { class: 'card', id: 'op-pending' }, h('span', { class: 'spin' }), `Eröffnungen werden noch ausgewertet (${pending} Partien) …`));
   if (!records.length) {
-    root.append(h('div', { class: 'empty' }, h('b', {}, 'Noch keine Partien'), 'Sobald Partien geladen sind, siehst du hier, wie du eröffnest und was du üben solltest.'));
+    root.append(emptyState({ icon: ICON.book, title: 'Noch keine Partien', text: 'Sobald Partien geladen sind, siehst du hier deine Eröffnungen.' }));
     return;
   }
   if (ui.sub === 'train') await renderTrain(root, records, again);
@@ -67,7 +69,7 @@ async function renderEval(root, records, again) {
     h('button', { class: 'chip' + (mode === k ? ' active' : ''), dataset: { mode: k }, onclick: () => { ui.mode = k; again(); } }, label))));
 
   const tree = buildTree(records, { color, mode });
-  if (!tree.n) { root.append(h('div', { class: 'empty' }, 'In dieser Auswahl gibt es noch keine Partien.')); return; }
+  if (!tree.n) { root.append(emptyState({ icon: ICON.book, title: 'Keine Partien', text: 'In dieser Auswahl gibt es noch keine.' })); return; }
   const acc = accOf(tree);
   root.append(h('div', { class: 'tile-row' },
     h('div', { class: 'tile' }, h('b', {}, tree.n), h('span', {}, 'Partien')),
@@ -314,7 +316,7 @@ export async function openTraining(list) {
   const settings = await getSettings();
   const san = (s) => fmtSan(s, settings.german);
   const srs0 = await getSrs();
-  const ov = $('#overlay'); clear(ov); ov.hidden = false;
+  const ov = openOverlay();
   const queue = list.map((l) => ({ line: l, learn: status(srs0[l.id]) === 'new' }));
   const total = list.length; const results = []; const requeued = new Set();
   let idx = 0; let alive = true;
@@ -430,12 +432,13 @@ export async function openTraining(list) {
       board.setFen(test.fen(), { animate: true });
       board.setState({ last: [from, to], badge: { sq: to, cls: isAlt ? 'good' : 'mistake' } });
       board.pieces.get(to)?.el.classList.add('shake');
+      playSound('bad');
       if (!learn) { st.wrong++; st.failed = true; }
       clear(feedback).append(h('div', { class: 'feedback bad' }, h('b', {}, isAlt ? 'Auch spielbar – aber nicht dein Repertoire-Zug.' : 'Nicht ganz.'),
         h('p', {}, learn ? 'Spiele den Zug mit dem grünen Pfeil.' : st.wrong >= 2 ? 'Zweiter Fehlversuch – ich zeige dir den Zug.' : (isAlt ? 'Das ist ein gleichwertiger Zug, aber im Repertoire merkst du dir einen festen Zug. Versuch es nochmal.' : 'Dieser Zug ist nicht im Repertoire. Versuch es noch einmal oder nimm einen Hinweis.'))));
       await sleep(900);
       if (!live() || board !== thisBoard) return;
-      board.setFen(chess.fen(), { animate: true });
+      board.setFen(chess.fen(), { animate: true, silent: true });
       board.setState({ last: null, badge: null, check: checkSquare(chess.fen()) });
       if (learn) { const u = expected(); board.setState({ arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), color: '#81b64c' }] }); }
       st.busy = false;
@@ -469,6 +472,7 @@ export async function openTraining(list) {
       const rec = await recordResult(line.id, { clean, learn });
       await markRepDone(line.id);
       results.push(learn || clean ? 'ok' : 'fail');
+      playSound(learn || clean ? 'good' : 'bad');
       if (!learn && !clean && !requeued.has(line.id)) { requeued.add(line.id); queue.push({ line, learn: false }); }
       bus.emit('rep-changed');
       const last = idx >= queue.length - 1;

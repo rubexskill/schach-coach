@@ -2,6 +2,8 @@
 import { h, clear, fmtDate, MODE_LABEL, MODES } from '../util.js';
 import { db } from '../db.js';
 import { CLASSES, CLASS_LABEL } from '../analysis.js';
+import { emptyState } from '../ui.js';
+import { ICON } from '../icons.js';
 
 let mode = null;
 
@@ -10,7 +12,7 @@ export async function renderProgress(root) {
   const puzzles = await db.getAll('puzzles');
   clear(root);
   root.append(h('div', { class: 'page-title' }, 'Fortschritt'));
-  if (!games.length) { root.append(h('div', { class: 'empty' }, h('b', {}, 'Noch keine Daten'), 'Sobald Partien geladen sind, siehst du hier deinen Elo-Verlauf.')); return; }
+  if (!games.length) { root.append(emptyState({ icon: ICON.chart, title: 'Noch keine Daten', text: 'Dein Elo-Verlauf erscheint, sobald Partien geladen sind.' })); return; }
   if (!mode || !MODES.includes(mode)) mode = MODES.map((m) => [m, games.filter((g) => g.mode === m).length]).sort((a, b) => b[1] - a[1])[0][0];
 
   const chips = h('div', { class: 'chips' });

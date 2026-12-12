@@ -3,6 +3,7 @@ import { h, clear, toast, fmtDay } from '../util.js';
 import { db, getSettings, saveSettings, getMeta } from '../db.js';
 import { loadOlder } from '../chesscom.js';
 import { openLayoutTest } from './layouttest.js';
+import { setSoundEnabled, playSound } from '../sound.js';
 import { enqueue, pauseAnalysis, resumeAnalysis, progress } from '../queue.js';
 
 export async function renderSettings(root) {
@@ -29,6 +30,9 @@ export async function renderSettings(root) {
       renderSettings(root);
     } }, 'Speichern und laden')));
 
+  root.append(h('label', { class: 'switch', id: 'sw-sound' },
+    h('input', { type: 'checkbox', id: 'chk-sound', checked: s.sound !== false, onchange: async (e) => { setSoundEnabled(e.target.checked); await saveSettings({ sound: e.target.checked }); if (e.target.checked) playSound('good'); } }),
+    h('span', { class: 'sw-ui' }), h('b', {}, 'Töne'), h('small', {}, 'Klänge bei Zügen und Rätseln')));
   root.append(h('div', { class: 'card' }, h('h3', {}, 'Analyse'),
     h('label', { class: 'f', for: 'sel-depth' }, 'Genauigkeit der Analyse'),
     selectEl('sel-depth', [[10, 'Schnell (Tiefe 10) – schont den Akku'], [12, 'Normal (Tiefe 12) – empfohlen'], [15, 'Gründlich (Tiefe 15) – langsamer']], s.depth, async (v) => { await saveSettings({ depth: +v }); toast('Gilt für neue Analysen.'); }),

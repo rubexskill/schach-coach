@@ -4,9 +4,11 @@ import { h, $, clear, fmtSan, fmtDate, MODE_LABEL, toast, bus, sleep } from '../
 import { db, getSettings } from '../db.js';
 import { Board, checkSquare } from '../board.js';
 import { ICON } from '../icons.js';
+import { emptyState } from '../ui.js';
+import { playSound } from '../sound.js';
 import { CLASS_LABEL } from '../analysis.js';
 import { buildPuzzleText, copyText } from '../share.js';
-import { closeOverlay, openGame } from './game.js';
+import { closeOverlay, openOverlay, openGame } from './game.js';
 import { MASTER, RANGES, DAILY_SIZES, isMastered, isDue, inRange, pickBest, getDailyPlan, setRange, setDailySize, markDone } from '../daily.js';
 
 const MIN = 60 * 1000; const DAY = 24 * 60 * MIN;
@@ -21,8 +23,7 @@ export async function renderPuzzles(root) {
   clear(root);
   root.append(h('div', { class: 'page-title' }, 'Rätsel'));
   if (!all.length) {
-    root.append(h('div', { class: 'empty' }, h('b', {}, 'Noch keine Rätsel'),
-      'Sobald Partien analysiert sind, entstehen hier automatisch Rätsel aus deinen Fehlern. Das kann einen Moment dauern.'));
+    root.append(emptyState({ icon: ICON.puzzle, title: 'Noch keine Rätsel', text: 'Sie entstehen aus deinen Fehlern, sobald Partien analysiert sind.' }));
     return;
   }
   // Zeitraum-Filter (wird gespeichert)
@@ -48,7 +49,7 @@ export async function renderPuzzles(root) {
   root.append(h('div', { class: 'card', style: { marginTop: '14px' } }, h('h3', {}, 'Tagesrunde'),
     h('label', { class: 'f', for: 'sel-daily' }, 'Rätsel pro Tag'),
     selectEl('sel-daily', DAILY_SIZES.map((n) => [n, `${n} Rätsel`]), size, async (v) => { await setDailySize(+v); bus.emit('puzzles-changed'); renderPuzzles(root); }),
-    h('p', { class: 'muted', style: { margin: '10px 0 0', fontSize: '13px' } }, 'Zuerst Patzer, dann Fehler – bevorzugt die Fehlerarten, die bei dir oft vorkommen. Ähnliche Stellungen kommen nicht doppelt.')));
+    h('p', { class: 'muted', style: { margin: '10px 0 0', fontSize: '13px' } }, 'Zuerst deine größten Fehler.')));
   const pct = (n) => (view.length ? Math.round((n / view.length) * 100) : 0);
   root.append(h('div', { class: 'card' }, h('h3', {}, 'Deine Rätsel'),
     bar('Angriff', att.length, view.length, '#7fe0a0', `${att.length}`),
@@ -56,9 +57,9 @@ export async function renderPuzzles(root) {
     bar('Sicher gelöst', mastered.length, view.length, '#81b64c', `${pct(mastered.length)} %`),
     hidden ? h('p', { class: 'muted', id: 'hidden-note', style: { margin: '10px 0 0', fontSize: '13px' } }, `${hidden} ältere Rätsel sind ausgeblendet. Unter „Alle“ findest du sie weiter.`) : null));
   root.append(h('div', { class: 'card' }, h('h3', {}, 'So funktioniert es'),
-    h('p', { style: { margin: '0 0 8px', fontSize: '14px' } }, h('b', {}, 'Angriff: '), 'Du hast eine starke Chance (Figur gewinnen, Matt) verpasst. Finde den besten Zug.'),
-    h('p', { style: { margin: '0 0 8px', fontSize: '14px' } }, h('b', {}, 'Verteidigung: '), 'Der Gegner drohte etwas, und dein Zug hat es übersehen. Erkenne die Drohung und wehre sie ab.'),
-    h('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } }, `Falsch gelöste Rätsel kommen wieder (nach 10 Minuten, dann in den nächsten Tagesrunden), auch wenn sie älter werden. Wenn du ein Rätsel ${MASTER}-mal richtig und ohne Hinweis löst (heute, morgen, in ein paar Tagen), gilt es als sicher gelöst.`)));
+    h('p', { style: { margin: '0 0 4px', fontSize: '14px' } }, h('b', {}, 'Angriff: '), 'Finde den verpassten Gewinnzug.'),
+    h('p', { style: { margin: '0 0 4px', fontSize: '14px' } }, h('b', {}, 'Verteidigung: '), 'Erkenne die Drohung und wehre sie ab.'),
+    h('p', { class: 'muted', style: { margin: 0, fontSize: '14px' } }, `Falsche Rätsel kommen wieder. ${MASTER}× richtig und ohne Hinweis = sicher gelöst.`)));
 }
 
 function selectEl(id, opts, value, onChange) {
@@ -79,7 +80,7 @@ export async function openPuzzleSession(list) {
   const settings = await getSettings();
   const san = (s) => fmtSan(s, settings.german);
   const games = new Map((await db.getAll('games')).map((g) => [g.id, g]));
-  const ov = $('#overlay'); clear(ov); ov.hidden = false;
+  const ov = openOverlay();
   const queue = list.map((p) => ({ ...p }));
   const results = []; // 'ok' | 'fail'
   const total = list.length;
@@ -172,17 +173,19 @@ export async function openPuzzleSession(list) {
       board.setState({ last: [from, to], check: checkSquare(test.fen()) });
       if (pz.accepted.includes(uci)) {
         board.setState({ badge: { sq: to, cls: 'best' }, arrows: [] });
+        playSound('good');
         st.done = true; st.busy = false;
         finish(true, uci);
       } else {
         st.wrong++;
+        playSound('bad');
         board.setState({ badge: { sq: to, cls: 'mistake' } });
         const mypiece = board.pieces.get(to)?.el;
         mypiece?.classList.add('shake');
         clear(feedback).append(h('div', { class: 'feedback bad' }, h('b', {}, 'Nicht ganz.'), h('p', {}, st.wrong >= 2 ? 'Das war der zweite Versuch. Ich zeige dir die Lösung.' : 'Dieser Zug reicht nicht. Versuch es noch einmal oder nimm einen Hinweis.')));
         await sleep(900);
         if (board !== thisBoard) return;
-        board.setFen(pz.fen, { animate: true });
+        board.setFen(pz.fen, { animate: true, silent: true });
         board.setState({ last: null, badge: null, check: checkSquare(pz.fen) });
         st.busy = false;
         if (st.wrong >= 2) reveal(true);

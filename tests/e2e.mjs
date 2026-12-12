@@ -113,6 +113,7 @@ ok(/Bisherige Züge: 1\. e4/.test(clip) || /Bisherige Züge: 1\. /.test(clip), '
 ok(/Stockfish .*Bewertung/.test(clip) && /bester Zug/.test(clip), 'Zwischenablage enthält Stockfish-Bewertung und besten Zug');
 console.log('--- Beispieltext ---\n' + clip + '\n--------------------');
 await page.locator('#btn-back').click();
+await page.waitForTimeout(350);
 ok(await page.locator('#overlay').isHidden(), 'Zurück-Knopf schließt die Partie');
 
 section('4. Rätsel');
@@ -191,6 +192,7 @@ await page.waitForSelector('.feedback.bad');
 ok(true, '„Lösung zeigen“ funktioniert');
 await page.waitForTimeout(500);
 await page.locator('#btn-pz-close').click();
+await page.waitForTimeout(350);
 ok(await page.locator('#overlay').isHidden(), 'Rätsel-Runde beenden');
 // Komplette Runde bis Zusammenfassung
 await page.locator('#btn-practice, #btn-extra').first().click();

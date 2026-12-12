@@ -1,6 +1,8 @@
 // Schachbrett: DOM-basiert, Figuren gleiten per CSS-Transform von Feld zu Feld.
 import { h } from './util.js';
 import { CLASS_SYMBOL } from './analysis.js';
+import { Chess } from '../vendor/chess.js';
+import { playSound } from './sound.js';
 
 const FILES = 'abcdefgh';
 export const sqName = (file, rank) => FILES[file] + (rank + 1);
@@ -17,6 +19,14 @@ function parseFen(fen) {
     }
   });
   return map;
+}
+
+/** Welcher Klang passt zum Übergang alter → neuer Stellung? */
+function moveSound(prev, next, fen) {
+  try { if (new Chess(fen).inCheck()) return 'check'; } catch { /* ungültige Stellung */ }
+  const king = (m, c) => { for (const [sq, t] of m) if (t === c + 'K') return sq; return null; };
+  for (const c of ['w', 'b']) { const a = king(prev, c); const b = king(next, c); if (a && b && Math.abs(sqFile(a) - sqFile(b)) === 2) return 'castle'; }
+  return next.size < prev.size ? 'capture' : 'move';
 }
 
 export class Board {
@@ -84,8 +94,9 @@ export class Board {
   }
 
   /** Stellung setzen. animate=true: Figuren gleiten, sonst springen sie. */
-  setFen(fen, { animate = true } = {}) {
+  setFen(fen, { animate = true, silent = false } = {}) {
     const next = parseFen(fen);
+    if (animate && !silent && this.fen != null && this.fen !== fen) playSound(moveSound(parseFen(this.fen), next, fen));
     this.pieceLayer.classList.toggle('animate', animate);
     const keep = new Map(); const oldLeft = []; const newLeft = [];
     for (const [sq, p] of this.pieces) {
@@ -107,7 +118,7 @@ export class Board {
       p.el.classList.add('moving');
       this._place(p.el, nsq);
       result.set(nsq, p);
-      const el = p.el; setTimeout(() => el.classList.remove('moving'), 260);
+      const el = p.el; setTimeout(() => el.classList.remove('moving'), 230);
     }
     for (const [osq, p] of oldLeft) if (!usedOld.has(osq)) {
       p.el.classList.add('gone');
@@ -221,7 +232,6 @@ export class Board {
   pieceAt(sq) { return this.pieces.get(sq)?.type || null; }
 }
 
-import { Chess } from '../vendor/chess.js';
 /** Feld des Königs, der im Schach steht (oder null) */
 export function checkSquare(fen) {
   try {

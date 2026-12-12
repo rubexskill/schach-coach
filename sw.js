@@ -1,9 +1,9 @@
 // Service Worker: legt die App offline ab (die chess.com-Abfragen laufen nie über den Cache).
-const VERSION = 'v12-eroeffnung';
+const VERSION = 'v13-feinschliff';
 const CACHE = 'schach-coach-' + VERSION;
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/util.js', 'js/db.js', 'js/chesscom.js', 'js/analysis.js', 'js/engine.js', 'js/queue.js', 'js/board.js', 'js/share.js', 'js/icons.js', 'js/explain.js', 'js/daily.js', 'js/viewportfix.js',
+  'js/app.js', 'js/util.js', 'js/db.js', 'js/chesscom.js', 'js/analysis.js', 'js/engine.js', 'js/queue.js', 'js/board.js', 'js/share.js', 'js/icons.js', 'js/sound.js', 'js/ui.js', 'js/explain.js', 'js/daily.js', 'js/viewportfix.js',
   'js/views/games.js', 'js/views/game.js', 'js/views/puzzles.js', 'js/views/progress.js', 'js/views/trophies.js', 'js/views/settings.js', 'js/views/layouttest.js', 'js/views/openings.js', 'js/openings/book.js', 'js/openings/tree.js', 'js/openings/recommend.js', 'js/openings/repertoire.js', 'js/openings/records.js',
   'vendor/chess.js', 'vendor/stockfish-19-lite-single.js', 'vendor/stockfish-19-lite-single.wasm',
   ...['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'].map((p) => `vendor/pieces/${p}.svg`),
