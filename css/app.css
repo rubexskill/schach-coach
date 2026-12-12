@@ -138,7 +138,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .coord { position: absolute; font-size: 10px; font-weight: 700; line-height: 1; pointer-events: none; }
 .coord.rank { left: 3px; top: 3px; } .coord.file { right: 3px; bottom: 2px; }
 .sq.light .coord { color: var(--dark); } .sq.dark .coord { color: var(--light); }
-.piece { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; will-change: transform; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .35)); z-index: 3; }
+.piece { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; will-change: transform; z-index: 3; }
 .piece-layer.animate .piece.moving { transition: transform .19s var(--ease); z-index: 6; }
 .piece.gone { opacity: 0; transition: opacity .2s; z-index: 2; }
 .piece.pop { animation: pop .25s ease-out; }
@@ -392,3 +392,15 @@ input, select, textarea { font-size: 16px; }
 .bubble .tx b { display: block; padding-right: 60px; }
 .bubble .link-btn { position: absolute; top: 0; right: var(--sp-2); min-width: 56px; justify-content: center; margin: 0; }
 .bubble .more { margin-top: var(--sp-2); }
+.lt-task { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-xs); user-select: text; -webkit-user-select: text; }
+.lt-task b { display: block; font-size: var(--fs-sm); }
+
+/* Hinweis-Stufe 1: Figur leuchtet; falscher Zug: Feld rot */
+.sq.glow::before { content: ""; position: absolute; inset: 0; background: rgba(129, 182, 76, .55); box-shadow: inset 0 0 0 3px #a5d86a; animation: glowPulse 1s ease-in-out infinite alternate; }
+@keyframes glowPulse { from { opacity: .55; } to { opacity: 1; } }
+.sq.wrong::before { content: ""; position: absolute; inset: 0; background: rgba(224, 62, 54, .65); }
+
+/* Partie: Brett steht fest, darunter scrollt der Rest */
+.stage { flex: none; padding: 4px var(--sp-3) 0; }
+.page.below { padding-top: 0; }
+.page.below .info-card { margin-top: var(--sp-3); }

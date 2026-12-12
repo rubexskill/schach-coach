@@ -316,7 +316,7 @@ export async function openTraining(list) {
   const settings = await getSettings();
   const san = (s) => fmtSan(s, settings.german);
   const srs0 = await getSrs();
-  const ov = openOverlay();
+  const ov = openOverlay('Training');
   const queue = list.map((l) => ({ line: l, learn: status(srs0[l.id]) === 'new' }));
   const total = list.length; const results = []; const requeued = new Set();
   let idx = 0; let alive = true;
@@ -330,7 +330,7 @@ export async function openTraining(list) {
     const { line, learn } = item;
     const color = line.color;
     const chess = new Chess();
-    const st = { ply: 0, wrong: 0, hints: 0, failed: false, busy: false, done: false, sel: null, waiting: false };
+    const st = { ply: 0, wrongHere: 0, hints: 0, failed: false, busy: false, done: false, sel: null, waiting: false, stage: 0, helped: false, watch: learn };
     let board = null;
     const thisRun = {}; // Hintergrund-Schritte einer alten Linie dürfen die neue nicht verändern
     const live = () => alive && ov._run === thisRun;
@@ -340,7 +340,7 @@ export async function openTraining(list) {
     const actions = h('div', { class: 'row2', id: 'actions' });
     const prompt = h('div', { class: 'pz-prompt', id: 'tr-prompt' }, '');
     const sub = h('div', { class: 'pz-sub', id: 'tr-sub' }, '');
-    board = new Board({ orientation: color, onTap: (sq) => tap(sq), onDragStart: (sq) => live() && st.waiting && !st.busy && !st.done && chess.get(sq)?.color === color });
+    board = new Board({ orientation: color, onTap: (sq) => tap(sq), onDragStart: (sq) => live() && !st.watch && st.waiting && !st.busy && !st.done && chess.get(sq)?.color === color });
     board.el.dataset.line = line.id;
     const thisBoard = board;
     const myMoves = line.ucis.filter((_, i) => i % 2 === (color === 'w' ? 0 : 1)).length;
@@ -356,23 +356,60 @@ export async function openTraining(list) {
     board.setFen(chess.fen(), { animate: false });
 
     const hintBtn = h('button', { class: 'btn', id: 'btn-tr-hint', html: ICON.bulb + '<span>Hinweis</span>', onclick: () => hint() });
-    const showBtn = h('button', { class: 'btn', id: 'btn-tr-show', onclick: () => reveal() }, 'Zug zeigen');
-    actions.append(hintBtn, showBtn);
+    const showBtn = h('button', { class: 'btn', id: 'btn-tr-show', onclick: () => hint(true) }, 'Zug zeigen');
+    const watchBtn = h('button', { class: 'btn primary', id: 'btn-tr-watch', style: { gridColumn: '1 / -1' }, onclick: () => watchStep() }, 'Weiter');
+    actions.append(learn ? watchBtn : hintBtn, ...(learn ? [] : [showBtn]));
 
     const expected = () => line.ucis[st.ply];
     const legal = (sq) => chess.moves({ square: sq, verbose: true });
     const playUci = (u) => chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+    const firstSentence = (t) => { const x = stripNote(t || '').replace(/\s+/g, ' ').trim(); const m = x.match(/^.*?[.!?](\s|$)/); return (m ? m[0] : x).trim(); };
 
-    function hint() {
-      if (!st.waiting || st.busy || st.done) return;
-      st.hints++;
+    // ---- Phase 1 (nur neue Linien): Linie ansehen, Zug für Zug, antippen = weiter ----
+    function watchStep() {
+      if (!live() || !st.watch || st.busy) return;
+      if (st.ply >= line.ucis.length) { startPractice(); return; }
+      const mine = chess.turn() === color;
       const u = expected();
-      board.setState({ arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), color: '#e8902c' }] });
-      sub.textContent = 'Hinweis: Der orange Pfeil zeigt den Zug aus deinem Repertoire.';
-      hintBtn.disabled = true;
+      const sanTxt = san(line.sans[st.ply]);
+      const m = playUci(u);
+      board.setFen(chess.fen(), { animate: true });
+      board.setState({ last: [m.from, m.to], check: checkSquare(chess.fen()), arrows: [], badge: null, selected: null, dots: [] });
+      const why = mine ? firstSentence(line.notes[st.ply]) : '';
+      prompt.textContent = `${Math.floor(st.ply / 2) + 1}${st.ply % 2 ? '…' : '.'} ${sanTxt}`;
+      sub.textContent = mine ? (why || 'Das ist dein Zug im Repertoire.') : 'Der Gegner antwortet so.';
+      st.ply++;
+      if (st.ply >= line.ucis.length) { watchBtn.textContent = 'Jetzt du!'; watchBtn.id = 'btn-tr-practice'; }
+    }
+    function startPractice() {
+      st.watch = false; st.ply = 0;
+      chess.reset();
+      board.setFen(chess.fen(), { animate: false });
+      board.setState({ last: null, check: null, arrows: [], badge: null, selected: null, dots: [] });
+      clear(actions).append(hintBtn, showBtn);
+      clear(feedback);
+      next();
+    }
+
+    // ---- Hilfe nur auf Wunsch, gestuft: 1× Figur leuchtet, 2× (oder „Zug zeigen“) Pfeil ----
+    function hint(direct = false) {
+      if (!st.waiting || st.busy || st.done) return;
+      const u = expected();
+      st.helped = true; st.hints++;
+      if (!direct && st.stage === 0) {
+        st.stage = 1;
+        board.setState({ glow: u.slice(0, 2) });
+        sub.textContent = 'Diese Figur musst du ziehen.';
+        return;
+      }
+      st.stage = 2;
+      board.setState({ glow: null, arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), color: '#e8902c' }] });
+      sub.textContent = 'Der orange Pfeil zeigt den Zug. Spiel ihn selbst.';
+      hintBtn.disabled = true; showBtn.disabled = true;
     }
 
     async function next() {
+      if (st.watch) { prompt.textContent = 'Linie ansehen'; sub.textContent = 'Tippe auf „Weiter“ – Zug für Zug mit kurzer Erklärung.'; return; }
       while (live() && st.ply < line.ucis.length) {
         const isMine = chess.turn() === color;
         if (!isMine) {
@@ -388,10 +425,11 @@ export async function openTraining(list) {
         }
         // ich bin dran
         st.waiting = true; st.sel = null;
-        prompt.textContent = learn ? 'Spiele den markierten Zug' : 'Dein Zug!';
-        sub.textContent = learn ? 'Neue Linie: Ich zeige dir den Zug mit einem Pfeil. Tippe oder ziehe die Figur.' : 'Welchen Zug spielst du in deinem Repertoire?';
-        hintBtn.disabled = learn;
-        if (learn) { const u = expected(); board.setState({ arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), color: '#81b64c' }] }); }
+        st.wrongHere = 0; st.stage = 0; st.helped = false;
+        hintBtn.disabled = false; showBtn.disabled = false;
+        board.setState({ glow: null, arrows: [] });
+        prompt.textContent = 'Dein Zug!';
+        sub.textContent = learn ? 'Jetzt ohne Hilfe. Hinweis gibt es nur auf Wunsch.' : 'Welchen Zug spielst du in deinem Repertoire?';
         const ok = await new Promise((res) => { st.resolve = res; });
         if (!live() || board !== thisBoard) return;
         st.waiting = false;
@@ -401,6 +439,7 @@ export async function openTraining(list) {
     }
 
     function tap(sq) {
+      if (live() && st.watch) { watchStep(); return; }
       if (!live() || !st.waiting || st.busy || st.done) return;
       const piece = chess.get(sq);
       if (st.sel) {
@@ -415,7 +454,7 @@ export async function openTraining(list) {
       const promotion = mv.promotion ? 'q' : undefined;
       const uci = from + to + (promotion || '');
       st.busy = true; st.sel = null;
-      board.setState({ selected: null, dots: [], arrows: [] });
+      board.setState({ selected: null, dots: [], arrows: [], glow: null });
       if (uci === expected()) {
         const m = playUci(uci);
         board.setFen(chess.fen(), { animate: true });
@@ -430,19 +469,19 @@ export async function openTraining(list) {
       const altSan = test.history({ verbose: true }).pop()?.san;
       const isAlt = altSan && (line.alts[st.ply] || []).includes(altSan);
       board.setFen(test.fen(), { animate: true });
-      board.setState({ last: [from, to], badge: { sq: to, cls: isAlt ? 'good' : 'mistake' } });
+      board.setState({ last: [from, to], badge: { sq: to, cls: isAlt ? 'good' : 'mistake' }, wrong: isAlt ? null : to });
       board.pieces.get(to)?.el.classList.add('shake');
       playSound('bad');
-      if (!learn) { st.wrong++; st.failed = true; }
+      st.wrongHere++; st.failed = true;
+      const second = st.wrongHere >= 2;
       clear(feedback).append(h('div', { class: 'feedback bad' }, h('b', {}, isAlt ? 'Auch spielbar – aber nicht dein Repertoire-Zug.' : 'Nicht ganz.'),
-        h('p', {}, learn ? 'Spiele den Zug mit dem grünen Pfeil.' : st.wrong >= 2 ? 'Zweiter Fehlversuch – ich zeige dir den Zug.' : (isAlt ? 'Das ist ein gleichwertiger Zug, aber im Repertoire merkst du dir einen festen Zug. Versuch es nochmal.' : 'Dieser Zug ist nicht im Repertoire. Versuch es noch einmal oder nimm einen Hinweis.'))));
-      await sleep(900);
+        h('p', {}, second ? 'Zweiter Fehlversuch – ich zeige dir den Zug.' : 'Versuch es nochmal.')));
+      await sleep(second ? 700 : 600);
       if (!live() || board !== thisBoard) return;
       board.setFen(chess.fen(), { animate: true, silent: true });
-      board.setState({ last: null, badge: null, check: checkSquare(chess.fen()) });
-      if (learn) { const u = expected(); board.setState({ arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), color: '#81b64c' }] }); }
+      board.setState({ last: null, badge: null, wrong: null, check: checkSquare(chess.fen()) });
       st.busy = false;
-      if (!learn && st.wrong >= 2) reveal();
+      if (second) reveal();
     }
 
     function showWhy(text, good) {
@@ -454,6 +493,7 @@ export async function openTraining(list) {
     async function reveal() {
       if (!st.waiting || st.done) return;
       st.waiting = false; st.failed = true; st.busy = true;
+      board.setState({ glow: null });
       const u = expected();
       const m = playUci(u);
       board.setState({ selected: null, dots: [], arrows: [] });
@@ -469,21 +509,22 @@ export async function openTraining(list) {
     async function finish() {
       st.done = true; st.waiting = false;
       const clean = !st.failed && st.hints === 0;
-      const rec = await recordResult(line.id, { clean, learn });
+      // Neue Linie: nur „gelernt“, wenn ich sie danach ohne Hilfe gespielt habe – sonst zählt sie als nicht gekonnt
+      const rec = await recordResult(line.id, { clean, learn: learn && clean });
       await markRepDone(line.id);
-      results.push(learn || clean ? 'ok' : 'fail');
-      playSound(learn || clean ? 'good' : 'bad');
-      if (!learn && !clean && !requeued.has(line.id)) { requeued.add(line.id); queue.push({ line, learn: false }); }
+      results.push(clean ? 'ok' : 'fail');
+      playSound(clean ? 'good' : 'bad');
+      if (!clean && !requeued.has(line.id)) { requeued.add(line.id); queue.push({ line, learn: false }); }
       bus.emit('rep-changed');
       const last = idx >= queue.length - 1;
       clear(actions); clear(feedback);
-      prompt.textContent = learn ? 'Linie kennengelernt!' : clean ? 'Linie geschafft!' : 'Diese Linie üben wir nochmal.';
+      prompt.textContent = clean ? (learn ? 'Linie gelernt!' : 'Linie geschafft!') : 'Diese Linie üben wir nochmal.';
       sub.textContent = '';
       const mine = line.ucis.map((_, i) => i).filter((i) => i % 2 === (color === 'w' ? 0 : 1));
       const stt = status(rec);
-      feedback.append(h('div', { class: 'feedback ' + (clean || learn ? 'ok' : 'bad'), id: 'tr-done' },
-        h('b', {}, learn ? 'Neu gelernt – wir fragen dich später ab.' : clean ? (stt === 'mastered' ? 'Sicher! Diese Linie sitzt.' : 'Richtig – ohne Fehler.') : 'Mit Fehlern – kommt bald wieder.'),
-        h('p', { class: 'muted' }, stt === 'mastered' ? `${MASTER}-mal in Folge richtig. Wiederholung in zwei Wochen.` : learn ? 'Wiederholung in etwa 10 Minuten.' : clean ? `Noch ${MASTER - rec.streak}-mal fehlerfrei, dann gilt sie als sicher.` : 'Wiederholung in etwa 10 Minuten.'),
+      feedback.append(h('div', { class: 'feedback ' + (clean ? 'ok' : 'bad'), id: 'tr-done' },
+        h('b', {}, learn && clean ? 'Ohne Hilfe gespielt – wir fragen dich später ab.' : clean ? (stt === 'mastered' ? 'Sicher! Diese Linie sitzt.' : 'Richtig – ohne Fehler.') : 'Mit Hilfe oder Fehlern – zählt als nicht gekonnt, kommt bald wieder.'),
+        h('p', { class: 'muted' }, stt === 'mastered' ? `${MASTER}-mal in Folge richtig. Wiederholung in zwei Wochen.` : learn && clean ? 'Wiederholung in etwa 10 Minuten.' : clean ? `Noch ${MASTER - rec.streak}-mal fehlerfrei, dann gilt sie als sicher.` : 'Wiederholung in etwa 10 Minuten.'),
         h('p', {}, h('b', {}, 'Deine Züge: '), mine.map((i) => `${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'}${san(line.sans[i])}`).join('  '))));
       actions.append(h('button', { class: 'btn primary', id: 'btn-tr-next', style: { gridColumn: '1 / -1' }, onclick: () => { idx++; showLine(); } }, last ? 'Fertig' : 'Weiter'));
       actions.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -499,8 +540,8 @@ export async function openTraining(list) {
       h('div', { class: 'topbar' }, h('button', { class: 'icon-btn', 'aria-label': 'Schließen', html: ICON.x, onclick: close }), h('div', { class: 'ttl' }, 'Geschafft'), h('div', { style: { width: '44px' } })),
       h('div', { class: 'page' }, h('div', { class: 'card', style: { textAlign: 'center', padding: '28px 16px' } },
         h('div', { style: { fontSize: '44px', fontWeight: 800, color: 'var(--green)' } }, `${ok} / ${results.length}`),
-        h('p', {}, 'Linien ohne Fehler (oder neu gelernt)'),
-        results.length - ok ? h('p', { class: 'muted' }, `${results.length - ok} Linien kommen später nochmal – genau dafür ist das Training da.`) : h('p', { class: 'muted' }, 'Sehr gut!')),
+        h('p', {}, 'Linien ohne Hilfe gespielt'),
+        results.length - ok ? h('p', { class: 'muted' }, `${results.length - ok} Linien kommen bald nochmal – genau dafür ist das Training da.`) : h('p', { class: 'muted' }, 'Sehr gut!')),
         h('button', { class: 'btn primary block', id: 'btn-tr-done', onclick: close }, 'Fertig')));
   }
 

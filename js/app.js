@@ -1,14 +1,16 @@
 // Schach-Coach: Start, Tab-Leiste, Statusleiste, Hintergrund-Laden und -Analyse
+import { startPerf, setPerfContext } from './perf.js';
+startPerf();
 import { $, h, bus, clear } from './util.js';
 import { ICON } from './icons.js';
 import { db, getSettings, getMeta } from './db.js';
 import { syncGames } from './chesscom.js';
-import { runQueue, loadProgress, migrateAnalyses, pauseAnalysis, resumeAnalysis, setHold } from './queue.js';
+import { runQueue, loadProgress, migrateAnalyses, pauseAnalysis, resumeAnalysis, setHold, getHolds, progress as qProgress } from './queue.js';
 import { renderGames } from './views/games.js';
 import { renderPuzzles } from './views/puzzles.js';
 import { renderOpenings } from './views/openings.js';
 import { openRepCount } from './openings/repertoire.js';
-import { syncOpeningRecords } from './openings/records.js';
+import { syncOpeningRecords, isSyncing } from './openings/records.js';
 import { openDailyCount } from './daily.js';
 import { renderTrophies, unseenTrophyCount } from './views/trophies.js';
 import { renderProgress } from './views/progress.js';
@@ -27,6 +29,10 @@ const TABS = [
 ];
 
 let current = 'games';
+setPerfContext(() => {
+  const ov = document.querySelector('#overlay');
+  return { Tab: current, Ansicht: ov && !ov.hidden ? (ov.dataset.view || 'Overlay') : '–', 'Analyse läuft': qProgress.running ? 'ja' : 'nein', Pausen: getHolds().join(',') || '–', 'Eröffnungs-Aufbau': isSyncing() ? 'läuft' : 'nein' };
+});
 const progressRunning = () => !!document.querySelector('#btn-pause');
 const scrollPos = {};
 

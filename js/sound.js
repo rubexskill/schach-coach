@@ -8,9 +8,30 @@ export const soundEnabled = () => enabled;
 /** iOS erlaubt Ton erst nach einer Berührung: beim ersten Tippen den Audio-Kontext freischalten */
 function unlock() {
   try {
+    const fresh = !ctx;
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume();
+    if (fresh) setTimeout(preload, 0);
   } catch { /* kein Ton möglich */ }
+}
+// Vorab laden: Rauschpuffer einmal erzeugen (nicht erst beim ersten Zug) und die Audio-Leitung mit einem stummen Ton wecken
+const noise = new Map();
+function noiseBuf(dur) {
+  let buf = noise.get(dur);
+  if (!buf) {
+    const n = Math.floor(ctx.sampleRate * dur);
+    buf = ctx.createBuffer(1, n, ctx.sampleRate); const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+    noise.set(dur, buf);
+  }
+  return buf;
+}
+function preload() {
+  try {
+    [0.05, 0.08].forEach(noiseBuf);
+    const o = ctx.createOscillator(); const g = ctx.createGain(); g.gain.value = 0;
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.01);
+  } catch { /* ignorieren */ }
 }
 if (typeof window !== 'undefined') ['pointerdown', 'touchend', 'keydown'].forEach((e) => window.addEventListener(e, unlock, { passive: true, capture: true }));
 
@@ -28,10 +49,7 @@ function tone(f, dur, vol, type = 'sine', delay = 0, slideTo = null) {
 }
 // kurzes Klack: gefiltertes Rauschen
 function click(vol, dur, freq) {
-  const n = Math.floor(ctx.sampleRate * dur);
-  const buf = ctx.createBuffer(1, n, ctx.sampleRate); const d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
-  const s = ctx.createBufferSource(); s.buffer = buf;
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf(dur);
   const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.2;
   const g = ctx.createGain(); g.gain.value = vol;
   s.connect(f).connect(g).connect(ctx.destination); s.start();
@@ -46,7 +64,9 @@ const SOUNDS = {
   bad: () => { tone(233, 0.16, 0.14, 'triangle', 0, 190); tone(196, 0.22, 0.12, 'triangle', 0.1, 150); },
 };
 
-export function playSound(kind) {
+import { timed } from './perf.js';
+export function playSound(kind) { return timed('Ton ' + kind, () => play(kind)); }
+function play(kind) {
   if (!enabled || !SOUNDS[kind]) return;
   const now = Date.now();
   if (now - last < 40) return; // nicht doppelt auslösen

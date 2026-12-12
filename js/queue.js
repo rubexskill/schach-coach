@@ -27,6 +27,10 @@ export function setHold(v, tag = 'overlay') {
   held = holds.size > 0; progress.held = held; emit();
   if (!held) { const w = holdWaiters; holdWaiters = []; w.forEach((f) => f()); }
 }
+export const isHeld = () => held;
+export const getHolds = () => [...holds];
+/** Wartet, bis nichts mehr gehalten wird (Training, Partie, Rätsel offen) */
+export const waitFree = () => (held ? new Promise((r) => holdWaiters.push(r)) : Promise.resolve());
 const waitHold = () => (held ? new Promise((r) => holdWaiters.push(r)) : Promise.resolve());
 /** Engine-Wrapper für den Hintergrund: wartet vor jeder Stellung, solange gehalten wird */
 const bgEngine = { analyze: async (...a) => { await waitHold(); return engine.analyze(...a); } };

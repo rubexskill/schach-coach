@@ -16,8 +16,9 @@ const fmtPct = (v) => (v == null ? '–' : Math.round(v) + ' %');
 const fmtClock = (s) => { if (s == null) return ''; const m = Math.floor(s / 60); const sec = Math.floor(s % 60); return `${m}:${String(sec).padStart(2, '0')}`; };
 
 /** Vollbild-Fenster öffnen (gleitet von rechts herein) */
-export function openOverlay() {
+export function openOverlay(view = '') {
   const ov = $('#overlay');
+  ov.dataset.view = view;
   clearTimeout(ov._ct); ov.classList.remove('closing');
   clear(ov); ov.hidden = false;
   return ov;
@@ -42,7 +43,7 @@ export async function openGame(id, { ply: startPly = null } = {}) {
   try { parsed = parseGame(game.pgn); } catch (e) { toast('Diese Partie konnte nicht gelesen werden.'); return; }
   const n = parsed.moves.length;
   const san = (s) => fmtSan(s, settings.german);
-  const ov = openOverlay();
+  const ov = openOverlay('Partie');
 
   const st = { ply: startPly ?? (analysis ? 0 : 0), orient: game.color, mode: 'auto', variation: null, timer: null, moreOpen: false };
   if (startPly == null) st.ply = 0;
@@ -73,13 +74,15 @@ export async function openGame(id, { ply: startPly = null } = {}) {
     h('div', { class: 'ttl' }, `${game.me} – ${game.opp}`, h('small', {}, `${MODE_LABEL[game.mode]} · ${fmtDate(game.end, true)}`)),
     h('button', { class: 'icon-btn', 'aria-label': 'Brett drehen', id: 'btn-flip', html: ICON.flip, onclick: () => { st.orient = st.orient === 'w' ? 'b' : 'w'; board.setOrientation(st.orient); render(); } }));
 
-  const page = h('div', { class: 'page' },
+  // Brett bleibt oben stehen; nur der Bereich darunter scrollt (nichts wird angeschnitten)
+  const stage = h('div', { class: 'stage' },
     topPl,
     h('div', { class: 'board-row' }, evalbar, h('div', { class: 'board-wrap' }, board.el)),
-    botPl,
+    botPl);
+  const page = h('div', { class: 'page below' },
     info, movelist, banner, lineCard, graphCard, countCard,
     h('button', { class: 'btn block', id: 'btn-claude', style: { marginTop: '4px' }, html: ICON.copy + '<span>Stellung an Claude schicken</span>', onclick: () => copyText(buildGameText({ game, parsed, analysis, ply: st.ply, settings })) }));
-  ov.append(topbar, page, h('div', { class: 'foot' }, segBar, nav));
+  ov.append(topbar, stage, page, h('div', { class: 'foot' }, segBar, nav));
 
   // Wischen auf dem Brett = Zug vor/zurück
   let tx = null;
@@ -322,12 +325,13 @@ export async function openGame(id, { ply: startPly = null } = {}) {
   }
 
   function buildMoveList() {
-    clear(movelist);
+    clear(movelist); movelist._chips = [];
     for (let i = 0; i < n; i++) {
       if (i % 2 === 0) movelist.append(h('span', { class: 'mn' }, `${i / 2 + 1}`));
       const a = analysis?.moves[i];
-      movelist.append(h('button', { class: 'mchip', dataset: { ply: i + 1 }, onclick: () => { stopPlay(); st.variation = null; st.ply = i + 1; render(); } },
-        a && a.cls !== 'best' && a.cls !== 'good' && a.cls !== 'forced' ? h('span', { class: 'mi cls-' + a.cls, title: CLASS_LABEL[a.cls] }, CLASS_SYMBOL[a.cls]) : a ? h('span', { class: 'mi cls-' + a.cls, hidden: true }) : null, san(parsed.moves[i].san)));
+      const chip = h('button', { class: 'mchip', dataset: { ply: i + 1 }, onclick: () => { stopPlay(); st.variation = null; st.ply = i + 1; render(); } },
+        a && a.cls !== 'best' && a.cls !== 'good' && a.cls !== 'forced' ? h('span', { class: 'mi cls-' + a.cls, title: CLASS_LABEL[a.cls] }, CLASS_SYMBOL[a.cls]) : a ? h('span', { class: 'mi cls-' + a.cls, hidden: true }) : null, san(parsed.moves[i].san));
+      movelist._chips.push(chip); movelist.append(chip);
     }
   }
 
@@ -352,9 +356,11 @@ export async function openGame(id, { ply: startPly = null } = {}) {
     const [first, prev, next, lastB] = nav.children;
     const pos = v ? v.k : ply; const max = v ? v.ucis.length : n;
     first.disabled = prev.disabled = pos === 0; next.disabled = lastB.disabled = pos === max;
-    movelist.querySelectorAll('button').forEach((b) => b.classList.toggle('cur', !v && +b.dataset.ply === ply));
-    const curBtn = movelist.querySelector('.cur');
-    if (!v && curBtn) movelist.scrollTo({ left: curBtn.offsetLeft - movelist.clientWidth / 2 + curBtn.offsetWidth / 2, behavior: 'smooth' });
+    // nur die zwei betroffenen Chips umschalten; Scrollen erst im nächsten Frame (kein erzwungenes Layout mitten im Tippen)
+    if (movelist._cur) movelist._cur.classList.remove('cur');
+    movelist._cur = !v && ply > 0 ? movelist._chips?.[ply - 1] || null : null;
+    movelist._cur?.classList.add('cur');
+    if (movelist._cur) { const c = movelist._cur; cancelAnimationFrame(movelist._raf); movelist._raf = requestAnimationFrame(() => movelist.scrollTo({ left: c.offsetLeft - movelist.clientWidth / 2 + c.offsetWidth / 2, behavior: 'smooth' })); }
   }
 
   renderGraph(); renderCounts(); buildMoveList();

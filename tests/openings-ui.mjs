@@ -112,20 +112,55 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
     const x = orient === 'w' ? f : 7 - f; const y = orient === 'w' ? 7 - r : r;
     return { x: b.x + (x + 0.5) * b.width / 8, y: b.y + (y + 0.5) * b.height / 8 };
   };
-  const playLine = async (line, { wrongFirst = false, drag = false } = {}) => {
+  const arrows = () => page.locator('#overlay .arrow').count();
+  const watchLine = async (line) => {
+    ok(/Neu lernen/.test(await page.locator('#overlay .pz-head').innerText()), 'neue Linie: „Neu lernen“');
+    ok(await page.locator('#btn-tr-watch').count() === 1 && (await arrows()) === 0, 'neue Linie startet mit „Linie ansehen“, kein Pfeil');
+    let seen = 0;
+    for (let i = 0; i < line.ucis.length; i++) {
+      await page.locator('#overlay .board').boundingBox();
+      if (i === 1) await tap('#overlay .board'); else await tap('#btn-tr-watch, #btn-tr-practice');
+      await page.waitForTimeout(260);
+      seen++;
+      if (i === 0) ok((await page.locator('#tr-prompt').innerText()).length > 2 && (await arrows()) === 0, 'Ansehen: Zug wird mit Text gezeigt, kein Pfeil');
+    }
+    ok(await page.locator('#btn-tr-practice').count() === 1, 'am Ende „Jetzt du!“');
+    await tap('#btn-tr-practice');
+    ok(await waitFor(async () => /Dein Zug|Gegner/.test(await page.locator('#tr-prompt').innerText().catch(() => '')), 5000, 100), 'danach selbst spielen');
+  };
+  const playLine = async (line, { wrongFirst = false, drag = false, hintTest = false, wrongTwice = false, watch = false } = {}) => {
     let first = true;
+    if (watch) await watchLine(line);
     for (let p = 0; p < line.ucis.length; p++) {
       const mine = (p % 2 === 0) === (line.color === 'w');
       if (!mine) continue;
-      ok(await waitFor(async () => /Dein Zug|markierten/.test(await page.locator('#tr-prompt').innerText().catch(() => '')), 15000, 100), `Zug ${p + 1}: bin am Zug`);
+      ok(await waitFor(async () => /Dein Zug/.test(await page.locator('#tr-prompt').innerText().catch(() => '')), 15000, 100), `Zug ${p + 1}: bin am Zug`);
       const u = line.ucis[p];
       if (wrongFirst && first) {
         const wrong = line.color === 'w' ? ['a2', 'a3'] : ['a7', 'a6'];
         const a = await sqCenter(wrong[0], line.color); await page.touchscreen.tap(a.x, a.y);
         const b = await sqCenter(wrong[1], line.color); await page.touchscreen.tap(b.x, b.y);
         ok(await waitFor(async () => (await page.locator('#feedback .feedback.bad').count()) === 1, 3000, 100), 'falscher Zug: rote Rückmeldung');
+        ok((await page.locator('.board .sq.wrong').count()) === 1, 'falsches Feld rot markiert');
         await shot('7-falsch');
         await page.waitForTimeout(1200);
+        ok(await page.evaluate((w) => !!document.querySelector(`.board .piece`) && true, 0), 'Brett nach falschem Zug noch da');
+        ok((await arrows()) === 0 && (await page.locator('.board .sq.wrong').count()) === 0, 'Figur zurück, wieder versuchen, kein Pfeil');
+        if (wrongTwice) {
+          const w2a = await sqCenter(wrong[0], line.color); await page.touchscreen.tap(w2a.x, w2a.y);
+          const w2b = await sqCenter(wrong[1], line.color); await page.touchscreen.tap(w2b.x, w2b.y);
+          ok(await waitFor(async () => (await page.locator('#tr-reveal').count()) === 1, 4000, 100), 'nach 2 Fehlversuchen: richtiger Zug + Erklärung');
+          await page.waitForTimeout(1200);
+          first = false;
+          continue;
+        }
+      }
+      if (hintTest && first) {
+        ok((await arrows()) === 0, 'beim Üben kein automatischer Pfeil');
+        await tap('#btn-tr-hint'); await page.waitForTimeout(200);
+        ok((await page.locator('.board .sq.glow').count()) === 1 && (await arrows()) === 0, 'Hinweis 1×: Figur leuchtet, noch kein Pfeil');
+        await tap('#btn-tr-hint'); await page.waitForTimeout(400);
+        ok((await arrows()) === 1, 'Hinweis 2×: Pfeil');
       }
       first = false;
       const a = await sqCenter(u.slice(0, 2), line.color); const b = await sqCenter(u.slice(2, 4), line.color);
@@ -141,6 +176,7 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
     return reps.find((l) => l.id === id);
   };
 
+  await page.evaluate(() => document.querySelector('#lt-clear')?.click());
   await tap('#btn-rep-start');
   await page.waitForSelector('#overlay .board');
   ok(await page.locator('#overlay:not([hidden])').count() === 1, 'Trainings-Fenster offen');
@@ -153,7 +189,7 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
   ok(orient === l1.color, `Brett automatisch gedreht (Linie als ${l1.color === 'w' ? 'Weiß' : 'Schwarz'}, Brett unten ${orient === 'w' ? 'Weiß' : 'Schwarz'})`);
   ok((await page.locator('#overlay .btn').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 44).length)) === 0, 'Knöpfe im Training ≥ 44 px');
   // neue Linie = Lernen: erster falscher Zug darf nichts kosten
-  await playLine(l1, { wrongFirst: true });
+  await playLine(l1, { wrongFirst: true, watch: true });
   ok(await waitFor(async () => (await page.locator('#tr-done').count()) === 1, 15000, 150), 'Linie fertig (Zusammenfassung)');
   await shot('9-linie-fertig');
   const srs1 = (await dbAll(page, 'meta')).find((m) => m.k === 'repsrs')?.v || {};
@@ -163,7 +199,7 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
   // zweite Linie: ziehen mit der Maus/Zeiger
   const l2 = await lineOf();
   ok(l2 && l2.id !== l1.id, `2. Linie: ${l2?.name}`);
-  await playLine(l2, { drag: true });
+  await playLine(l2, { drag: true, hintTest: true, watch: true });
   ok(await waitFor(async () => (await page.locator('#tr-done').count()) === 1, 15000, 150), 'Linie 2 per Ziehen gespielt und fertig');
   await tap('#btn-tr-next'); await page.waitForTimeout(600);
   // dritte Linie: wiederholen (nicht neu)? -> hier einfach beenden
@@ -184,7 +220,7 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
   await page.waitForSelector('#overlay .board'); await page.waitForTimeout(900);
   ok(/Wiederholen/.test(await page.locator('#overlay .pz-head').innerText()), 'gelernte Linie wird als „Wiederholen“ abgefragt (ohne Pfeil)');
   ok((await page.locator('#overlay .arrow').count()) === 0, 'im Wiederholen-Modus kein Pfeil');
-  await playLine(l1, { wrongFirst: true });
+  await playLine(l1, { wrongFirst: true, wrongTwice: true });
   ok(await waitFor(async () => (await page.locator('#tr-done').count()) === 1, 15000, 150), 'Wiederholung fertig');
   const s3 = (await dbAll(page, 'meta')).find((m) => m.k === 'repsrs').v[l1.id];
   ok(s3.streak === 0 && s3.fails >= 1, `Fehler in der Wiederholung → Serie 0, Fehler gezählt (streak ${s3.streak}, fails ${s3.fails})`);
@@ -193,6 +229,7 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
   await page.evaluate(() => document.querySelector('#btn-tr-close, #btn-tr-done')?.click());
   await page.waitForTimeout(400);
 
+  { const lt = await page.evaluate(() => window.__longTasks()); console.log('   Lange Aufgaben insgesamt:', lt.length); lt.forEach((t) => console.log('     ', t.dur, 'ms', t.src, '|', t.cause.join('; ') || '?', '|', JSON.stringify(t.where), '|', t.ev)); }
   ok(errs.length === 0, `keine Fehlermeldungen in der Konsole ${errs.slice(0, 2).join(' | ')}`);
   await context.close();
 }

@@ -113,3 +113,13 @@ Nach Änderungen an Dateien der App in `sw.js` die Zahl `VERSION` erhöhen, dami
 - **Partie-Review:** große Brett-Ansicht, kurze Sprechblase („Mehr“ für Details), Zug-Streifen, große Vor/Zurück-Tasten unten.
 - Vorher/Nachher-Bilder: `docs/polish/`. Neu erzeugen: `node tests/polish-shots.mjs nachher`.
 - Geht als Web-App nicht: Vibration/Haptik auf dem iPhone, Ton trotz Stummschalter, native Wisch-Zurück-Geste.
+
+## Eröffnungstraining: Ablauf (v16)
+
+- **Neue Linie:** erst „Linie ansehen“ (antippen = nächster Zug, je ein kurzer Satz), dann „Jetzt du!“ ohne Hilfe.
+- **Üben:** nie ein automatischer Pfeil. „Hinweis“ 1× = Figur leuchtet, 2× (oder „Zug zeigen“) = Pfeil. Falscher Zug: rotes Feld, Figur springt zurück, nochmal versuchen; nach 2 Fehlversuchen wird der richtige Zug mit Erklärung gezeigt. Mit Hilfe oder Fehlern zählt die Linie als nicht gekonnt und kommt in ca. 10 Minuten wieder.
+
+## Ruckel-Messung
+
+- `js/perf.js` misst Aufgaben über 50 ms (Long-Task-API; Safari kennt sie nicht, dort ein Herzschlag-Timer) und ordnet ihnen Ursache, Ort und Auslöser zu. Anzeige: Mehr → Layout-Testseite → „Lange Aufgaben“ (letzte 20).
+- `node tests/perf.mjs` (WebKit) bzw. `BROWSER=chromium CPU=6 LIMIT=300 node tests/perf.mjs` (gedrosselte CPU) misst Partie-Durchklicken und Training und gibt die langen Aufgaben aus.

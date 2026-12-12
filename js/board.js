@@ -3,6 +3,7 @@ import { h } from './util.js';
 import { CLASS_SYMBOL } from './analysis.js';
 import { Chess } from '../vendor/chess.js';
 import { playSound } from './sound.js';
+import { timed } from './perf.js';
 
 const FILES = 'abcdefgh';
 export const sqName = (file, rank) => FILES[file] + (rank + 1);
@@ -94,7 +95,9 @@ export class Board {
   }
 
   /** Stellung setzen. animate=true: Figuren gleiten, sonst springen sie. */
-  setFen(fen, { animate = true, silent = false } = {}) {
+  setFen(fen, opts = {}) { return timed('Brett: Stellung setzen', () => this._setFen(fen, opts)); }
+
+  _setFen(fen, { animate = true, silent = false } = {}) {
     const next = parseFen(fen);
     if (animate && !silent && this.fen != null && this.fen !== fen) playSound(moveSound(parseFen(this.fen), next, fen));
     this.pieceLayer.classList.toggle('animate', animate);
@@ -135,21 +138,25 @@ export class Board {
 
   refresh() {
     const s = this.state;
-    for (const d of Object.values(this.squares)) d.className = d.className.replace(/\s?(last|selected|dot|capdot|check|hint)\b/g, '');
-    const add = (sq, c) => sq && this.squares[sq]?.classList.add(c);
+    const marked = this._marked || (this._marked = []);
+    for (const [d, c] of marked) d.classList.remove(c);
+    marked.length = 0;
+    const add = (sq, c) => { const d = sq && this.squares[sq]; if (d) { d.classList.add(c); marked.push([d, c]); } };
     s.last?.forEach((sq) => add(sq, 'last'));
     add(s.selected, 'selected');
     add(s.check, 'check');
     add(s.hint, 'hint');
+    add(s.glow, 'glow');
+    add(s.wrong, 'wrong');
     (s.dots || []).forEach((d) => add(d.sq, d.capture ? 'capdot' : 'dot'));
     // Symbol auf dem Zielfeld
-    this.badgeLayer.innerHTML = '';
+    if (this.badgeLayer.firstChild) this.badgeLayer.textContent = '';
     if (s.badge) {
       const { x, y } = this.pos(s.badge.sq);
       this.badgeLayer.append(h('div', { class: 'badge cls-' + s.badge.cls, style: { left: (x + 1) * 12.5 + '%', top: y * 12.5 + '%' } }, CLASS_SYMBOL[s.badge.cls]));
     }
     // Pfeile
-    this.arrowLayer.innerHTML = '';
+    if (this.arrowLayer.firstChild) this.arrowLayer.textContent = '';
     (s.arrows || []).forEach((a, i) => this._arrow(a, i));
   }
 
@@ -211,7 +218,7 @@ export class Board {
         this.onTap(d.from); // Figur auswählen (zeigt mögliche Felder)
       }
       if (d.noDrag) return;
-      const r = this.el.getBoundingClientRect();
+      const r = d.rect || (d.rect = this.el.getBoundingClientRect());
       const tx = (e.clientX - r.left) / (r.width / 8) - 0.5; const ty = (e.clientY - r.top) / (r.height / 8) - 0.5;
       d.el.style.transform = `translate(${tx * 100}%, ${ty * 100}%)`;
       e.preventDefault();

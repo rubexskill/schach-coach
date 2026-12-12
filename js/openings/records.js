@@ -3,8 +3,14 @@ import { db } from '../db.js';
 import { bus, sleep } from '../util.js';
 import { ACCURACY_VERSION } from '../analysis.js';
 import { makeRecord, REC_VERSION } from './tree.js';
+import { waitFree } from '../queue.js';
+import { timed } from '../perf.js';
 
 let running = null;
+export const isSyncing = () => !!running;
+
+/** Ruhe für den Hauptthread: nächster Leerlauf (iOS kennt requestIdleCallback nicht → kurzer Timer) */
+const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 60)));
 
 async function todoList() {
   const [games, recs] = await Promise.all([db.getAll('games'), db.getAll('openings')]);
@@ -20,24 +26,27 @@ async function todoList() {
 export async function syncOpeningRecords({ budget = 80 } = {}) {
   const { have, todo, ids } = await todoList();
   const stale = [...have.keys()].filter((id) => !ids.has(id));
-  const work = async (list) => {
-    for (let i = 0; i < list.length; i += 25) {
+  // `urgent`: der Nutzer wartet darauf (Anzeige). Hintergrund: kleine Häppchen, nur im Leerlauf, nie während Training/Partie/Rätsel.
+  const work = async (list, urgent) => {
+    const CHUNK = urgent ? 25 : 4;
+    for (let i = 0; i < list.length; i += CHUNK) {
+      if (!urgent) { await waitFree(); await idle(); await waitFree(); }
       const out = [];
-      for (const g of list.slice(i, i + 25)) {
+      for (const g of list.slice(i, i + CHUNK)) {
         const analysis = g.status === 'done' ? await db.get('analyses', g.id) : null;
-        const rec = makeRecord(g, analysis);
+        const rec = timed('Eröffnungs-Datensatz', () => makeRecord(g, analysis));
         out.push(rec); have.set(rec.id, rec);
       }
       await db.putMany('openings', out);
-      await sleep(0); // Hauptthread atmen lassen
+      await sleep(urgent ? 0 : 30); // Hauptthread atmen lassen
     }
   };
   for (const id of stale) { await db.delete('openings', id); have.delete(id); }
   const now = todo.slice(0, budget);
-  await work(now);
+  await work(now, true);
   const rest = todo.slice(budget);
   if (rest.length && !running) {
-    running = work(rest).then(() => bus.emit('openings-changed')).catch((e) => console.warn('Eröffnungs-Auswertung', e)).finally(() => { running = null; });
+    running = work(rest, false).then(() => bus.emit('openings-changed')).catch((e) => console.warn('Eröffnungs-Auswertung', e)).finally(() => { running = null; });
   }
   return { records: [...have.values()], pending: rest.length };
 }

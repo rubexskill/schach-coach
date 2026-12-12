@@ -80,7 +80,7 @@ export async function openPuzzleSession(list) {
   const settings = await getSettings();
   const san = (s) => fmtSan(s, settings.german);
   const games = new Map((await db.getAll('games')).map((g) => [g.id, g]));
-  const ov = openOverlay();
+  const ov = openOverlay('Rätsel');
   const queue = list.map((p) => ({ ...p }));
   const results = []; // 'ok' | 'fail'
   const total = list.length;
