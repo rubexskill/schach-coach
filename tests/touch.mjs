@@ -69,7 +69,7 @@ for (const [W, H] of (process.env.ONLY ? [[393, 793]] : [[393, 852], [393, 793]]
   { const b = await nb.nth(1).boundingBox(); await page.touchscreen.tap(b.x + 8, b.y + 8); await page.waitForTimeout(250); }
   ok((await cur()) === '2', 'Zurück-Knopf reagiert');
   for (const [k, label] of [['prev', 'Besser war'], ['off', 'Aus'], ['next', 'Weiter']]) {
-    const sb = page.locator(`#overlay .seg button[data-mode=${k}]`); const b = await sb.boundingBox();
+    const sb = page.locator(`#overlay .seg button[data-mode=${k}]`); await sb.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); const b = await sb.boundingBox();
     await page.touchscreen.tap(b.x + 8, b.y + b.height - 8); await page.waitForTimeout(250);
     if (k !== 'prev') ok((await sb.evaluate((e) => e.classList.contains('active'))), `„${label}“ reagiert (Tipp am Rand)`); // „Besser war“ fällt bei guten Zügen auf „Weiter“ zurück
   }
