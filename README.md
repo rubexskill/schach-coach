@@ -44,6 +44,14 @@ Tipps: Die Analyse läuft nur, solange die App offen und der Bildschirm an ist (
   - **Wiederholung:** Falsch gelöste Rätsel kommen nach 10 Minuten wieder. Wer ein Rätsel dreimal in Folge sauber löst (ohne Hinweis, beim ersten Versuch, nach 1 Tag und 3 Tagen), hat es „sicher gelöst“.
 - **Trophäen:** alle deine **brillanten Züge** aus analysierten Partien, neueste zuerst, mit Mini-Brett, Pfeil, Datum, Gegner, Spielart und Zugnummer. Antippen öffnet die Partie genau an dieser Stelle. Neue Trophäen werden beim ersten Anschauen animiert. Optional zeigt ein Schalter auch **„Großartige“ Züge** (bester Zug, nach dem die Stellung deutlich besser bewertet wird, vorher höchstens leicht besser) – das ist eine einfache Faustregel, keine echte „Einzigzug“-Erkennung.
 - **Fortschritt:** Elo-Verlauf je Spielart, Häufigkeit der Zugarten (Brillant … Patzer), Fehler nach Spielphase, „Chance verpasst“ gegen „Drohung übersehen“.
+- **Eröffnung** (eigener Tab):
+  - **Auswertung** – getrennt für Weiß und Schwarz, filterbar nach Bullet / Blitz 3 / Blitz 5. Aus deinen Partien wird ein **Eröffnungsbaum** (die ersten 12 Züge) gebaut: Was spielst du am häufigsten, was antworten deine Gegner? Je Zug: Anzahl Partien, Siege/Remis/Niederlagen, deine Ø-Genauigkeit in der Eröffnung und wo du typischerweise den **ersten Fehler** machst (nur bei analysierten Partien).
+  - **Deine häufigsten Probleme** – Stellungen, die oft vorkommen (mindestens 3 Partien) und in denen du schlecht abschneidest oder oft den ersten Fehler machst, jeweils mit „du spielst hier meist X – besser ist Y“. Y kommt von Stockfish (bester Zug plus gleichwertige Alternativen); Züge, die zu London bzw. Caro-Kann passen und leicht zu merken sind, werden bevorzugt, solange sie höchstens 4 Punkte Gewinnchance schlechter sind.
+  - **Empfehlung** – im Baum bei jeder Stellung, in der du am Zug bist: „Was soll ich hier spielen?“ mit kurzer deutscher Begründung (Idee, Plan, Falle; für die Hauptlinien eingebaute Texte, sonst automatisch aus dem Zug abgeleitet) und gleichwertigen Alternativen.
+  - **Lohnt sich deine Eröffnung?** – Punkteausbeute je System (London, 1.e4, Caro-Kann …) aus deinen Ergebnissen. Schneidet ein anderes System klar besser ab (mindestens 8 Partien, +10 Punkte), wird es als Vorschlag genannt; bei wenigen Partien steht ausdrücklich, dass es Zufall sein kann. Du entscheidest.
+  - **Training** – Repertoire für London (Weiß) und Caro-Kann (Schwarz), oder „nur Stockfish“. Es wird automatisch gebaut: eingebautes Buch mit Erklärungen + die häufigsten Gegner-Antworten aus *deinen* Partien (häufigste zuerst) + Stockfish-Empfehlungen für Stellungen außerhalb des Buchs („Mit Stockfish erweitern“, einmalig ca. 1–2 Minuten, wird zwischengespeichert). Übung wie bei Chessable: Das Brett zeigt die Stellung (bei Schwarz gedreht), der Gegner zieht, du spielst deinen Repertoire-Zug – per Tippen oder Ziehen. Neue Linien lernst du mit Pfeil-Hilfe; bei Wiederholungen ohne Hilfe. Falscher Zug → rote Rückmeldung, nach dem zweiten Fehlversuch zeigt die App den Zug mit Erklärung; die Linie kommt nach 10 Minuten wieder. Fehlerfrei gespielte Linien kommen nach 1 Tag, 3 Tagen, 7 Tagen; nach 3 Wiederholungen in Folge gilt eine Linie als **sicher** (Status neu / gelernt / sicher). **Tagesrunde:** standardmäßig 10 Linien (einstellbar): zuerst falsch gespielte, dann fällige, dann neue.
+  - **Technik:** Pro Partie wird einmal ein kleiner Datensatz gespeichert (Store `openings`: erste 24 Halbzüge, Ergebnis, Genauigkeit); nur neue oder neu analysierte Partien werden nachgerechnet, der Baum entsteht daraus in Millisekunden (1000 Partien ≈ 2 ms). Stockfish läuft nur im Worker; solange gerechnet oder geübt wird, wartet die Hintergrund-Analyse. Alles funktioniert offline.
+  - **Ehrlich:** Der Gegner im Training folgt der gespeicherten Linie (nicht zufällig); die Häufigkeit entscheidet, *welche* Linien zuerst drankommen. Die Erklärungstexte für Züge außerhalb des Buchs sind einfache Faustregeln, keine echte Planung. Das eingebaute Buch deckt die gängigen Linien ab (London gegen …d5/…Sf6/…c5/…e6/…Lf5, Caro-Kann Vorstoß/Klassisch/Abtausch/Panov/Zwei Springer/Fantasy), nicht jede Nebenvariante.
 - **„Stellung an Claude schicken“:** kopiert Stellung (FEN), Züge und die Stockfish-Bewertung als Text. Den fügst du in einen Claude-Chat ein und stellst deine Frage. In der App ist keine KI eingebaut, deshalb entstehen keine Kosten.
 
 ## Datenschutz
@@ -52,7 +60,6 @@ Alles liegt in der lokalen Datenbank (IndexedDB) deines Geräts. Die App ruft nu
 
 ## Geplant (noch nicht gebaut)
 
-- **Eröffnungstraining** für London-System (als Weiß) und Caro-Kann (als Schwarz), auch gegen die Eröffnungen, die deine Gegner auf deinem Niveau am häufigsten spielen (erst ab genug Partien), mit Vorschlägen.
 - **Gegen einen Bot spielen** mit einstellbarer Stärke, auch Endspiele und Stellungen aus deinen eigenen Partien.
 - **Offline-Taktik** mit Rätseln aus der freien Lichess-Rätseldatenbank.
 - **KI-Coach**, der Stellungen in normalen Worten erklärt.
@@ -69,7 +76,8 @@ js/chesscom.js                            chess.com-API, Partien normalisieren
 js/analysis.js                            Gewinnchance, Zugbewertung, Rätsel (ohne Browser testbar)
 js/engine.js, js/queue.js                 Stockfish im Worker, Hintergrund-Warteschlange
 js/board.js                               Brett mit Animationen
-js/views/*                                Partien, Partie, Rätsel, Trophäen, Fortschritt, Einstellungen
+js/views/*                                Partien, Partie, Rätsel, Eröffnung, Trophäen, Fortschritt, Einstellungen
+js/openings/*                             Eröffnungsbaum, Buch (London/Caro-Kann), Empfehlung, Repertoire, Datensätze
 js/share.js                               „An Claude schicken“
 vendor/                                   Stockfish.js 19 (lite, single-thread), chess.js, Figuren
 tests/                                    Tests (siehe unten)
@@ -80,6 +88,8 @@ Tests (Node 20+, Playwright für die Browser-Tests):
 ```bash
 node tests/unit.mjs                 # Logik der Zugbewertung
 node tests/analyze-game.mjs <datei.json> 0 12   # echte Partie mit echter Engine
+node tests/openings.mjs             # Eröffnungsbaum, Empfehlung, Repertoire (echte Engine)
+node tests/openings-ui.mjs          # Eröffnung im Browser: WebKit, iPhone 15 Pro, Touch
 node tests/e2e.mjs                  # alles im Browser (iPhone-Größe), tippt alle Knöpfe an
 node tests/offline.mjs              # Offline-Start per Service Worker
 ```

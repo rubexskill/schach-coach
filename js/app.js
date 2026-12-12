@@ -6,6 +6,9 @@ import { syncGames } from './chesscom.js';
 import { runQueue, loadProgress, migrateAnalyses, pauseAnalysis, resumeAnalysis, setHold } from './queue.js';
 import { renderGames } from './views/games.js';
 import { renderPuzzles } from './views/puzzles.js';
+import { renderOpenings } from './views/openings.js';
+import { openRepCount } from './openings/repertoire.js';
+import { syncOpeningRecords } from './openings/records.js';
 import { openDailyCount } from './daily.js';
 import { renderTrophies, unseenTrophyCount } from './views/trophies.js';
 import { renderProgress } from './views/progress.js';
@@ -15,12 +18,14 @@ import { installViewportFix } from './viewportfix.js';
 const TABS = [
   { id: 'games', label: 'Partien', icon: ICON.games, render: renderGames },
   { id: 'puzzles', label: 'Rätsel', icon: ICON.puzzle, render: renderPuzzles },
+  { id: 'openings', label: 'Eröffnung', icon: ICON.book, render: renderOpenings },
   { id: 'trophies', label: 'Trophäen', icon: ICON.trophy, render: renderTrophies },
   { id: 'progress', label: 'Fortschritt', icon: ICON.chart, render: renderProgress },
   { id: 'more', label: 'Mehr', icon: ICON.more, render: renderSettings },
 ];
 
 let current = 'games';
+const progressRunning = () => !!document.querySelector('#btn-pause');
 const scrollPos = {};
 
 export async function go(tab) {
@@ -59,6 +64,7 @@ async function updateBadgeNow() {
     if (n) btn.append(h('span', { class: 'dot ' + cls }, n > 99 ? '99+' : n));
   };
   mark('puzzles', due);
+  mark('openings', await openRepCount());
   mark('trophies', await unseenTrophyCount(), 'gold');
 }
 
@@ -107,6 +113,7 @@ function setupStatus() {
   });
   loadProgress();
   bus.on('puzzles-changed', updateBadge);
+  bus.on('rep-changed', updateBadge);
   bus.on('trophies-seen', updateBadge);
   bus.on('games-changed', updateBadge);
 }
@@ -147,6 +154,14 @@ async function boot() {
   // Solange eine Partie oder ein Rätsel offen ist, ruht die Hintergrund-Analyse (der Hauptthread bleibt flüssig)
   const ov = $('#overlay');
   new MutationObserver(() => setHold(!ov.hidden)).observe(ov, { attributes: true, attributeFilter: ['hidden'] });
+  // Eröffnungs-Datensätze im Hintergrund pflegen (nur neue/neu analysierte Partien) und die Ansicht danach auffrischen
+  let warmTimer = null;
+  const warm = () => { clearTimeout(warmTimer); warmTimer = setTimeout(() => syncOpeningRecords({ budget: 0 }).catch((e) => console.warn('Eröffnungen', e)), 3000); };
+  bus.on('progress', (p) => { if (!p.running) warm(); });
+  bus.on('games-changed', () => { if (!progressRunning()) warm(); });
+  let opTimer = null;
+  bus.on('openings-changed', () => { if (current !== 'openings' || $('#overlay').firstChild || opTimer) return; opTimer = setTimeout(() => { opTimer = null; if (!$('#overlay').firstChild) rerender(); }, 1500); });
+  warm();
   bus.on('toast', async (m) => (await import('./util.js')).toast(m, 3500));
   await getSettings();
   renderTab();
@@ -156,8 +171,8 @@ async function boot() {
     // Neue Version: sw.js nie aus dem Browser-Cache, beim Öffnen nach Updates suchen, danach einmal neu laden
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
-      reg.update().catch(() => {});
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      reg?.update?.().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg?.update?.().catch(() => {}); });
     }).catch((e) => console.warn('SW', e));
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {

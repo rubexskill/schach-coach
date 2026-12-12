@@ -1,5 +1,6 @@
 // Brillante Züge erklärt + Rätsel-Zeitraum/Tagesrunde
 import { launch, BASE } from './e2e-lib.mjs';
+import { ACCURACY_VERSION as ACC } from '../js/analysis.js';
 
 let fails = 0;
 const ok = (c, m) => { if (c) console.log('  ✓', m); else { fails++; console.log('  ✗ FEHLER:', m); } };
@@ -117,13 +118,13 @@ console.log('\n2b. Neu-Klassifizierung alter Analysen (Version 2 → 3)');
   await dbMod('analyses', (all, st) => { const a = all.find((x) => x.id === window.__norm); a.v = 2; a.moves[3].cls = 'brilliant'; st.put(a); });
   await page.reload();
   const t0 = Date.now(); let doneFake = null;
-  while (Date.now() - t0 < 60000) { doneFake = (await dbAll('analyses')).find((a) => a.id === 'fake-kr' && a.v === 3); if (doneFake) break; await page.waitForTimeout(500); }
+  while (Date.now() - t0 < 60000) { doneFake = (await dbAll('analyses')).find((a) => a.id === 'fake-kr' && a.v === ACC); if (doneFake) break; await page.waitForTimeout(500); }
   ok(!!doneFake, 'Partie mit hohem Halbzugzähler wurde automatisch neu analysiert (v3)');
   ok(doneFake && doneFake.moves[0].cls === 'blunder', `Te2+ ist jetzt „${doneFake?.moves[0].cls}“ statt „brillant“`);
   const gf = (await dbAll('games')).find((g) => g.id === 'fake-kr');
   ok(gf && gf.status === 'done' && (gf.trophies || []).length === 0, 'Trophäe der falschen Brillant-Markierung ist weg');
   const an2 = (await dbAll('analyses')).find((a) => a.id === norm.id);
-  ok(an2.v === 3 && an2.moves[3].cls !== 'brilliant', 'Normale Partie: ohne Engine neu klassifiziert, falsche Markierung entfernt');
+  ok(an2.v === ACC && an2.moves[3].cls !== 'brilliant', 'Normale Partie: ohne Engine neu klassifiziert, falsche Markierung entfernt');
   const stalePz = (await dbAll('puzzles')).filter((p) => p.gameId === 'fake-kr' && p.myCls !== 'blunder' && p.myCls !== 'mistake');
   ok(stalePz.length === 0, 'Keine Rätsel aus nicht mehr gültigen Fehlern');
 }

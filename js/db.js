@@ -1,7 +1,7 @@
 // Lokale Datenbank (IndexedDB). Alles bleibt auf dem Gerät.
 const NAME = 'schach-coach';
-const VERSION = 1;
-const STORES = { games: 'id', analyses: 'id', puzzles: 'id', cache: 'k', meta: 'k' };
+const VERSION = 2; // 2: neuer Speicher „openings“ (Eröffnungs-Kurzdaten je Partie)
+const STORES = { games: 'id', analyses: 'id', puzzles: 'id', cache: 'k', meta: 'k', openings: 'id' };
 
 let dbp;
 function open() {

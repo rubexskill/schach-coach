@@ -20,9 +20,11 @@ export const progress = { running: false, paused: false, done: 0, total: 0, queu
 const emit = () => bus.emit('progress', { ...progress });
 
 // „Halten“: Solange der Nutzer eine Partie/ein Rätsel offen hat, rechnet die Analyse nicht weiter (flüssige Bedienung)
-let held = false; let holdWaiters = [];
-export function setHold(v) {
-  held = !!v; progress.held = held; emit();
+let held = false; let holdWaiters = []; const holds = new Set();
+/** Mehrere Gründe können die Analyse anhalten (z. B. offene Ansicht, Eröffnungs-Berechnung); sie läuft erst weiter, wenn alle weg sind */
+export function setHold(v, tag = 'overlay') {
+  if (v) holds.add(tag); else holds.delete(tag);
+  held = holds.size > 0; progress.held = held; emit();
   if (!held) { const w = holdWaiters; holdWaiters = []; w.forEach((f) => f()); }
 }
 const waitHold = () => (held ? new Promise((r) => holdWaiters.push(r)) : Promise.resolve());

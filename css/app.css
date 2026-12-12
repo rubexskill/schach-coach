@@ -292,3 +292,34 @@ html.full-test #app { position: absolute; top: 0; left: 0; right: 0; bottom: aut
 html.full-test #tabs { position: absolute; bottom: 0; }
 html.full-test .lt-bottom { position: absolute !important; top: calc(100lvh - 14px) !important; bottom: auto !important; }
 html.full-test .lt-root { position: absolute; top: 0; left: 0; right: 0; height: 100lvh; }
+
+/* ---- Eröffnung ---- */
+.seg { margin-bottom: 12px; }
+.small { font-size: 13px; }
+p.small { margin: 10px 0 0; }
+.wdl { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #232220; margin: 6px 0 2px; }
+.wdl i { display: block; height: 100%; } .wdl .w { background: var(--green); } .wdl .d { background: #8a8780; } .wdl .l { background: var(--c-blunder); }
+.srow { padding: 8px 0; border-bottom: 1px solid var(--line); } .srow:last-of-type { border-bottom: 0; }
+.srow .nm { font-weight: 700; } .srow .sub { font-size: 13px; color: var(--muted); }
+.srow.me .nm::after { content: " ← dein System"; font-weight: 500; color: var(--green); font-size: 12px; }
+.verdict { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--card2); font-size: 14px; }
+.verdict.good { border-left: 4px solid var(--green); } .verdict.weak { border-left: 4px solid var(--c-inaccuracy); } .verdict.ok { border-left: 4px solid #8a8780; }
+.prob { padding: 10px 0; border-bottom: 1px solid var(--line); } .prob:last-child { border-bottom: 0; }
+.prob p { margin: 4px 0; font-size: 14px; } .prob-t { font-size: 15px; overflow-wrap: anywhere; }
+.prob-better { min-height: 20px; } .prob .btn { margin-top: 6px; }
+.ob-board { width: min(100%, 250px); margin: 0 auto 10px; }
+.crumb { text-align: center; font-weight: 700; margin-bottom: 10px; overflow-wrap: anywhere; min-height: 22px; }
+.node-info, .node-err { margin: 10px 0 0; font-size: 14px; } .node-err { color: #ffb36b; }
+.who { margin: 14px 0 6px; font-size: 13px; color: var(--muted); font-weight: 700; }
+.orow { display: block; width: 100%; text-align: left; min-height: 56px; padding: 9px 12px; margin-bottom: 8px; border-radius: 12px; background: var(--card2); transition: transform .1s, background .15s; }
+.orow:active { transform: scale(.985); background: #46433e; }
+.orow .top { display: flex; align-items: center; gap: 8px; } .orow .top b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.orow .cnt { font-size: 13px; color: var(--muted); } .orow .sc { font-weight: 800; min-width: 44px; text-align: right; }
+.orow .sub { font-size: 12px; color: var(--muted); }
+.rec { margin-top: 10px; } .rec:empty { display: none; }
+.rec { background: #243a1c; border: 1px solid var(--green-d); border-radius: 12px; padding: 12px; font-size: 14px; }
+.rec p { margin: 6px 0 0; } .rec-t { font-size: 17px; }
+.chipst { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 10px; background: #3a3834; color: var(--muted); }
+.chipst.learning { background: #4a3a14; color: #f1c232; } .chipst.mastered { background: #243a1c; color: var(--green); }
+
+@media (max-width: 380px) { #tabs button { font-size: 9.5px; letter-spacing: -.2px; } }

@@ -1,5 +1,6 @@
 // Robustheit der Analyse: Abbruch, Neustart, Pause, Hintergrund, Engine-Absturz, voller Speicher, Neuberechnung
 import fs from 'node:fs';
+import { ACCURACY_VERSION } from '../js/analysis.js';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium, devices } from './pw.mjs';
@@ -130,7 +131,7 @@ await page.reload();
 await page.waitForFunction(() => [...document.querySelectorAll('.game .acc')].every((e) => !e.textContent.startsWith('99')) && document.querySelectorAll('.game .acc').length === 11, null, { timeout: 20000 });
 const g1b = (await dbAll(page, 'games')).find((g) => g.id === g0.id);
 ok(Math.abs(g1b.accMe - accNew) < 0.11, `Alte Werte (99 %) wurden neu berechnet: ${g1b.accMe} % (vorher ${accNew} %)`);
-ok((await dbAll(page, 'analyses')).every((a) => a.v === 3), 'Alle Analysen tragen die neue Formel-Version');
+ok((await dbAll(page, 'analyses')).every((a) => a.v === ACCURACY_VERSION), 'Alle Analysen tragen die neue Formel-Version');
 ok((await page.evaluate(() => window.__go.length)) === 0, 'Dabei lief die Engine nicht');
 const accs = (await dbAll(page, 'games')).map((g) => g.accMe);
 console.log(`   Genauigkeit der Test-Partien: Ø ${(accs.reduce((a, b) => a + b, 0) / accs.length).toFixed(1)} %, Spanne ${Math.min(...accs).toFixed(0)}–${Math.max(...accs).toFixed(0)} %`);
